@@ -8,6 +8,6 @@
 
 int main(void)
 {
-	
+	troika_process();
 	return 0;
 }
