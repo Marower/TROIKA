@@ -5,8 +5,8 @@
 #define WIN_LENGTH   1000  //TODO: Create config file
 #define SAMPLE_RATE 125
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
-#define K 30 //Number of frequencies to keep (Sparsity)
-#define iterations 50
+#define K 20 //Number of frequencies to keep (Sparsity)
+#define iterations 6
 #define mu 0.05  // Step size (Learning rate)
 // Pre-calculated normalization multipliers (Calculated once at compile time!)
 // 1.0 / sqrt(1000)

@@ -10,13 +10,9 @@
 void perform_SSR(const float32_t* input, float32_t* out_magnitudes);
 
 /**
- * @brief Generates a L2-normalized Phi_complex or Phi_T_complex row on-the-fly
- * @param[in] row_idx      Number of row for which vector will be calculated
- * @param[out] output      Pointer to the vector destination buffer.
- * @param[in]  is_transposed Chose for which matrix row is clculated 
+ * @brief Init sin array for generate vectors from PHI and PHI_T matrixes
  */
-void get_virtual_column_on_the_fly(uint32_t row_idx, float32_t* output,  bool is_transposed);
-
+void init_sine_lut(void);
 /**
  * @brief Return frequencies of SSR
  * @param[out] frequencies      Pointer to the destination buffer.

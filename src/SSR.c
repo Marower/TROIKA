@@ -2,32 +2,13 @@
 #include "SSR_const.h"
 #include "arm_math.h"
 #include <stdbool.h>
-
-
-void get_virtual_column_on_the_fly(uint32_t col_idx, float32_t* output,  bool is_transposed) {
-    if (!is_transposed) {
-        // --- row OF PHI (Length is FREQ_BINS) ---
-        uint32_t m = col_idx; 
-        
-        for (uint32_t n = 0; n < density; n++) {
-            float32_t theta = (float32_t)m * omega_frequencies[n] * FUNDAMENTAL_FREQUENCY;
-            
-            // Generate and normalize instantly using the pre-calculated scale factor
-            output[2 * n]     = arm_cos_f32(theta) * PHI_NORM_SCALE; // Normalized Real
-            output[2 * n + 1] = arm_sin_f32(theta) * PHI_NORM_SCALE; // Normalized Imag
-        }
-    } else {
-        // --- row OF PHI_T (Length is WIN_LENGTH) ---
-        uint32_t n = col_idx; 
-        float32_t omega = omega_frequencies[n] * FUNDAMENTAL_FREQUENCY;
-        
-        for (uint32_t m = 0; m < WIN_LENGTH; m++) {
-            float32_t theta = (float32_t)m * omega;
-            
-            // Generate and normalize instantly using the pre-calculated scale factor
-            output[2 * m]     = arm_cos_f32(theta) * PHI_NORM_SCALE;   // Normalized Real
-            output[2 * m + 1] = arm_sin_f32(theta) * PHI_NORM_SCALE;   // Normalized Imag
-        }
+#define LUT_SIZE 1024
+#define LUT_MASK (LUT_SIZE - 1) // Fast modulo if size is power of 2
+float32_t sine_lut[LUT_SIZE];
+// Call this once at MCU startup
+void init_sine_lut(void) {
+    for (int i = 0; i < LUT_SIZE; i++) {
+        sine_lut[i] = sinf((2.0f * PI * i) / LUT_SIZE) * PHI_NORM_SCALE;
     }
 }
 
@@ -36,21 +17,56 @@ void get_ssr_frequencies(float32_t* frequencies)
     arm_scale_f32 (omega_frequencies,(float32_t)((float32_t)SAMPLE_RATE / (float32_t)WIN_LENGTH),frequencies,density);
 }
 
+
 void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
 {
-    float32_t x_cmsis[2 * density] = {0};
+    init_sine_lut();
+    static float32_t x_cmsis[2 * density] = {0};
+    static float32_t residual[WIN_LENGTH*2];
+    static float32_t magnitudes[density];
+    static uint32_t top_indices[K];
+    static float32_t grad[density*2];
+
+  
     for (uint32_t i = 0; i < iterations; i++)
     { 
         // A. Calculate Prediction: prediction = Phi @ x
-        float32_t predictions[2 * WIN_LENGTH];
-        float32_t row_to_process[2 * density];
-        for (uint32_t j = 0; j < WIN_LENGTH; j++)
-        {
-            get_virtual_column_on_the_fly(j, row_to_process,  false);
-            arm_cmplx_dot_prod_f32(row_to_process, x_cmsis, density, &predictions[j*2], &predictions[j*2+1]);
+        float32_t predictions[2 * WIN_LENGTH] = {0};
+        if(i>0)
+        { //First time predictions are 0    
+            for (uint32_t j = 0; j < WIN_LENGTH; j++)
+            {
+                //get_virtual_column_on_the_fly(j, row_to_process,  false);
+                // Instead of a full CMSIS dot product on a vector full of zeros:
+                // arm_cmplx_dot_prod_f32(row_to_process, x_cmsis, density, &predictions[j*2], &predictions[j*2+1]);
+            
+                // Do a sparse dot product manually:
+                float32_t real_accum = 0.0f;
+                float32_t imag_accum = 0.0f;
+
+                for (uint32_t idk = 0; idk < K; idk++) {
+                    uint32_t iq = top_indices[idk]; // Only look at the non-zero indices
+                    
+                    float32_t phase = (float32_t)j * omega_frequencies[iq] * FUNDAMENTAL_FREQUENCY * (1.0f / (2.0f * PI));
+                    uint32_t idx_sin = (uint32_t)(phase * LUT_SIZE) & LUT_MASK;
+                    uint32_t idx_cos = (idx_sin + (LUT_SIZE / 4)) & LUT_MASK;
+
+                    float32_t ph_re = sine_lut[idx_cos];
+                    float32_t ph_im = sine_lut[idx_sin];
+
+                 
+                    float32_t x_re  = x_cmsis[2 * iq];
+                    float32_t x_im  = x_cmsis[2 * iq + 1];
+                    
+                    // Complex multiplication accumulation
+                    real_accum += (ph_re * x_re) - (ph_im * x_im);
+                    imag_accum += (ph_re * x_im) + (ph_im * x_re);
+                }
+                predictions[j*2]     = real_accum;
+                predictions[j*2 + 1] = imag_accum;
+            }
         }
         // B. Calculate Residual: r = y - y_hat
-        float32_t residual[WIN_LENGTH*2];
         for (uint32_t j = 0; j < WIN_LENGTH; j++)
         {
             // Real part
@@ -59,45 +75,67 @@ void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
             residual[j*2+1] = -predictions[j*2+1];
         }
         // C. Gradient Step: x = x + mu * (Phi_real_T @ residual)
-
-        float32_t grad[density*2];
+        
         for (uint32_t j = 0; j < density; j++)
         {
-            float32_t basis_function_j[WIN_LENGTH*2];
-            get_virtual_column_on_the_fly(j, basis_function_j,  true);
-            arm_cmplx_dot_prod_f32(basis_function_j, residual, WIN_LENGTH, &grad[j*2], &grad[j*2+1]);
-      
+            float32_t omega = omega_frequencies[j] * FUNDAMENTAL_FREQUENCY * (1.0f / (2.0f * PI));
+            float32_t phase = 0.0f;
+            
+            float32_t real_accum = 0.0f;
+            float32_t imag_accum = 0.0f;
+
+            for (uint32_t m = 0; m < WIN_LENGTH; m++) {
+                uint32_t idx_sin = (uint32_t)(phase * LUT_SIZE) & LUT_MASK;
+                uint32_t idx_cos = (idx_sin + (LUT_SIZE / 4)) & LUT_MASK;
+                
+                float32_t ph_re = sine_lut[idx_cos];
+                float32_t ph_im = sine_lut[idx_sin]; // Transposed basis
+                
+                float32_t r_re = residual[2 * m];
+                float32_t r_im = residual[2 * m + 1];
+
+                // Complex Dot Product accumulation
+                // (ph_re - i*ph_im) * (r_re + i*r_im) <- Conjugate for complex dot product
+                real_accum += (ph_re * r_re) + (ph_im * r_im);
+                imag_accum += (ph_re * r_im) - (ph_im * r_re);
+
+                phase += omega; // Just add phase step! Much faster than (float)m * omega
+            }
+
+            grad[2 * j]     = real_accum;
+            grad[2 * j + 1] = imag_accum;
         }
-  
-        float32_t step[density*2];
-        arm_scale_f32(grad, mu, step, density*2);
-        arm_add_f32(x_cmsis, step,x_cmsis,density*2);
+        arm_scale_f32(grad, mu, grad, density*2);
+        arm_add_f32(x_cmsis, grad,x_cmsis,density*2);
   
         // D. Hard Thresholding (Sparsity)
-        float32_t magnitudes[density];
         arm_cmplx_mag_f32(x_cmsis,magnitudes, density);
-        uint32_t top_indices[K];
+     
         for (uint32_t j = 0; j < K; j++)
         {
             float32_t value;
             arm_max_f32(magnitudes,density, &value, &top_indices[j]);
             magnitudes[top_indices[j]] = -1e38;
         }
+      
         // Keep only top K frequencies
-        // 1. Create a quick lookup array initialized to false
-        bool is_top_mask[density] = {false};
-
-        // 2. Mark the indices that ARE top indices as true (takes very few cycles)
-        for (uint32_t i = 0; i < K; i++) {
-            is_top_mask[top_indices[i]] = true;
+       // 1. Temporarily backup the values of the top elements
+        float32_t backup_re[K];
+        float32_t backup_im[K];
+        for (uint32_t k = 0; k < K; k++) {
+            uint32_t idx = top_indices[k];
+            backup_re[k] = x_cmsis[2 * idx];
+            backup_im[k] = x_cmsis[2 * idx + 1];
         }
 
-        // 3. Run your main loop with an instant O(1) lookup
-        for (uint32_t q = 0; q < density; q++) {
-            if (!is_top_mask[q]) { // If it is NOT a top index
-                x_cmsis[q * 2]     = 0.0f;
-                x_cmsis[q * 2 + 1] = 0.0f;
-            }
+        // 2. Wipe the entire array instantly using optimized hardware block filling
+        arm_fill_f32(0.0f, x_cmsis, density * 2);
+
+        // 3. Restore only the top K elements
+        for (uint32_t k = 0; k < K; k++) {
+            uint32_t idx = top_indices[k];
+            x_cmsis[2 * idx]     = backup_re[k];
+            x_cmsis[2 * idx + 1] = backup_im[k];
         }
 
     }
