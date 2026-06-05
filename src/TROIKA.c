@@ -3,14 +3,12 @@
 #include <zephyr/kernel.h>
 
 #include "TROIKA.h"
-
 #include "preprocessing.h"
-
+#include "SSR.h"
 #include "data.h"
 
 #define winLength 1000
-
-
+#define density 200
 void troika_process(void) 
 {
 	uint32_t start, end;
@@ -20,10 +18,35 @@ void troika_process(void)
 
 	// 1. Bandpass Filtering
 	start = k_cycle_get_32();
-
 	troika_step1_preprocess (PPG, ACC_x, ACC_y, ACC_z, PPG_buffer, ACC_buffer,  winLength);
-	
 	end = k_cycle_get_32();
 	printf("Preprocessing time: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
 
+	// # 2. Signal Decomposition
+	start = k_cycle_get_32();
+	
+	end = k_cycle_get_32();
+	printf("Signal decompositiion: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
+
+	// 3. Temporal Difference Operation
+	start = k_cycle_get_32();
+	arm_sub_f32(&PPG_buffer[1], &PPG_buffer[0],PPG_buffer,winLength-1);
+	PPG_buffer[winLength-1] = 0;
+	end = k_cycle_get_32();
+	printf("Temporal Difference time: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
+
+	// 4. Sparse Signal Reconstruction (SSR)
+	start = k_cycle_get_32();
+	float32_t magnitudes[density];
+	float32_t frequencies[density];
+	get_ssr_frequencies(frequencies);
+	perform_SSR(PPG_buffer, magnitudes);
+	end = k_cycle_get_32();
+	printf("SSR time: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
+
+	// 5. Spectral Peak Tracking
+	start = k_cycle_get_32();
+	
+	end = k_cycle_get_32();
+	printf("Spectral Peak Tracking time: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
 }

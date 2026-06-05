@@ -7,4 +7,5 @@ project(moving_average)
 
 target_sources(app PRIVATE src/main.c
     src/TROIKA.c
-    src/preprocessing.c)
+    src/preprocessing.c
+    src/SSR.c)
