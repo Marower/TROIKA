@@ -1,11 +1,10 @@
 #include "SSR.h"
 #include "SSR_const.h"
+#include "TROIKA_config.h"
 #include "arm_math.h"
 #include <stdbool.h>
-#define LUT_SIZE 1024
-#define LUT_MASK (LUT_SIZE - 1) // Fast modulo if size is power of 2
 float32_t sine_lut[LUT_SIZE];
-// Call this once at MCU startup
+// Call this once at MCU startup //TODO: move to constants
 void init_sine_lut(void) {
     for (int i = 0; i < LUT_SIZE; i++) {
         sine_lut[i] = sinf((2.0f * PI * i) / LUT_SIZE) * PHI_NORM_SCALE;
@@ -18,13 +17,13 @@ void get_ssr_frequencies(float32_t* frequencies)
 }
 
 
-void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
+void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
 {
     init_sine_lut();
     static float32_t x_cmsis[2 * density] = {0};
     static float32_t residual[WIN_LENGTH*2];
     static float32_t magnitudes[density];
-    static uint32_t top_indices[K];
+    static uint32_t top_indices[SPARSITY];
     static float32_t grad[density*2];
 
   
@@ -44,7 +43,7 @@ void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
                 float32_t real_accum = 0.0f;
                 float32_t imag_accum = 0.0f;
 
-                for (uint32_t idk = 0; idk < K; idk++) {
+                for (uint32_t idk = 0; idk < SPARSITY; idk++) {
                     uint32_t iq = top_indices[idk]; // Only look at the non-zero indices
                     
                     float32_t phase = (float32_t)j * omega_frequencies[iq] * FUNDAMENTAL_FREQUENCY * (1.0f / (2.0f * PI));
@@ -111,7 +110,7 @@ void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
         // D. Hard Thresholding (Sparsity)
         arm_cmplx_mag_f32(x_cmsis,magnitudes, density);
      
-        for (uint32_t j = 0; j < K; j++)
+        for (uint32_t j = 0; j < SPARSITY; j++)
         {
             float32_t value;
             arm_max_f32(magnitudes,density, &value, &top_indices[j]);
@@ -120,22 +119,22 @@ void perform_SSR(const float32_t* input, float32_t* out_magnitudes)
       
         // Keep only top K frequencies
        // 1. Temporarily backup the values of the top elements
-        float32_t backup_re[K];
-        float32_t backup_im[K];
-        for (uint32_t k = 0; k < K; k++) {
-            uint32_t idx = top_indices[k];
-            backup_re[k] = x_cmsis[2 * idx];
-            backup_im[k] = x_cmsis[2 * idx + 1];
+        float32_t backup_re[SPARSITY];
+        float32_t backup_im[SPARSITY];
+        for (uint32_t idk = 0; idk < SPARSITY; idk++) {
+            uint32_t idx = top_indices[idk];
+            backup_re[idk] = x_cmsis[2 * idx];
+            backup_im[idk] = x_cmsis[2 * idx + 1];
         }
 
         // 2. Wipe the entire array instantly using optimized hardware block filling
         arm_fill_f32(0.0f, x_cmsis, density * 2);
 
         // 3. Restore only the top K elements
-        for (uint32_t k = 0; k < K; k++) {
-            uint32_t idx = top_indices[k];
-            x_cmsis[2 * idx]     = backup_re[k];
-            x_cmsis[2 * idx + 1] = backup_im[k];
+        for (uint32_t idk = 0; idk < SPARSITY; idk++) {
+            uint32_t idx = top_indices[idk];
+            x_cmsis[2 * idx]     = backup_re[idk];
+            x_cmsis[2 * idx + 1] = backup_im[idk];
         }
 
     }

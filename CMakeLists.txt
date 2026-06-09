@@ -13,4 +13,6 @@ target_sources(app PRIVATE
     src/main.c
     src/TROIKA.c
     src/preprocessing.c
-    src/SSR.c)
+    src/signal_decomposition.c
+    src/SSR.c
+    src/spectral_peak_tracking.c)

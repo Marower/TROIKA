@@ -7,7 +7,7 @@
  * @param[in]  input       Pointers to the input data buffer.
  * @param[out] magnitudes      Pointer to the destination buffer for magnitudes.
  */
-void perform_SSR(const float32_t* input, float32_t* out_magnitudes);
+void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes);
 
 /**
  * @brief Init sin array for generate vectors from PHI and PHI_T matrixes

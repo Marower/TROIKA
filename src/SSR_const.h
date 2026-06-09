@@ -1,17 +1,8 @@
 #ifndef SSR_const
 #define SSR_const
 #include "arm_math.h"
+#include "TROIKA_config.h"
 
-#define WIN_LENGTH   1000  //TODO: Create config file
-#define SAMPLE_RATE 125
-#define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
-#define K 20 //Number of frequencies to keep (Sparsity)
-#define iterations 6
-#define mu 0.05  // Step size (Learning rate)
-// Pre-calculated normalization multipliers (Calculated once at compile time!)
-// 1.0 / sqrt(1000)
-#define PHI_NORM_SCALE    (1.0f / 31.6227766f) 
-#define FUNDAMENTAL_FREQUENCY ((2.0f * PI) / WIN_LENGTH)
 
 extern const float32_t omega_frequencies[density] = {
     3.000000f, 3.185930f, 3.371859f, 3.557789f, 3.743719f, 3.929648f, 4.115578f, 4.301508f, 4.487437f, 4.673367f,
