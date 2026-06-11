@@ -1,5 +1,0 @@
-{
-    "python-envs.defaultEnvManager": "ms-python.python:system",
-    "nrf-connect.applications": [],
-    "cmake.sourceDirectory": "/Users/marek/Desktop/TROIKA/nRF5340"
-}
