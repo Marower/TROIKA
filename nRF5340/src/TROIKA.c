@@ -26,7 +26,7 @@ void troika_process(void)
 
 	// # 2. Signal Decomposition
 	start = k_cycle_get_32();
-	
+	troika_step2_signal_decomposition (PPG_buffer, ACC_buffer, PPG_buffer);
 	end = k_cycle_get_32();
 	printf("Signal decompositiion: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
 

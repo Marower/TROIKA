@@ -4,7 +4,7 @@
 
 float32_t HR = 0.0f;
 float32_t threshold = 0.0f;
-uint32_t N_prev, delta_s, h;
+int32_t N_prev, delta_s, h;
 int32_t N_Trend = 1;
 
 int find_three_highest_peak(const float32_t *magnitudes, int min_search, int max_search, float32_t serch_threshold, int *out_indices) {
@@ -53,7 +53,7 @@ int find_three_highest_peak(const float32_t *magnitudes, int min_search, int max
 
 float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies)
 {
-	uint32_t N_est;
+	int32_t N_est;
 	if (HR == 0.0f)
 	{
 		// Initialization
@@ -72,17 +72,17 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 			
 		if (max_search>density)
 		{	max_search = density;}
-		int R0[3] = {-1, -1, -1};
-		int R1[3] = {-1, -1, -1};
+		int32_t R0[3] = {-1, -1, -1};
+		int32_t R1[3] = {-1, -1, -1};
 
-		int R0_count = find_three_highest_peak(magnitudes, min_search, max_search, threshold, R0);
+		int32_t R0_count = find_three_highest_peak(magnitudes, min_search, max_search, threshold, R0);
 
-		int R1_count = 0; // Tracks if we found anything for R1
+		int32_t R1_count = 0; // Tracks if we found anything for R1
 
 		if (2 * N_prev < density) {
 			// Update your search windows
-			int harmonic_min_search = (2 * N_prev) - delta_s;
-			int harmonic_max_search = (2 * N_prev) + delta_s;
+			int32_t harmonic_min_search = (2 * N_prev) - delta_s;
+			int32_t harmonic_max_search = (2 * N_prev) + delta_s;
 			
 			// Call for the harmonic search range (R1)
 			R1_count = find_three_highest_peak(magnitudes, harmonic_min_search, harmonic_max_search, threshold, R1);
@@ -106,7 +106,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 
 				float32_t tolerance = 0.06;
 				uint32_t pair_count = 0;
-				int N_candidtes[3] = {-1, -1, -1};
+				int32_t N_candidtes[3] = {-1, -1, -1};
 				for (uint32_t i = 0; i < (R0_count-1); i++)
 				{ //Look for harmonic pairs
 					for (uint32_t j = 0; i < (R1_count-1); i++)
@@ -122,7 +122,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 				}
 				if (pair_count>0)
 				{ // Look for new estimate in pairs
-					uint32_t diff = 9999;
+					int32_t diff = 9999;
 					for (uint16_t i = 0; i < pair_count; i++)
 					{
 						if (abs(N_candidtes[i]-N_prev)<diff)
@@ -134,7 +134,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 				}
 				else
 				{ // Look for new estimate in max peaks for base freq
-					uint32_t diff = 9999;
+					int32_t diff = 9999;
 					for (uint16_t i = 0; i < R0_count; i++)
 					{
 						if (abs(R0[i]-N_prev)<diff)
@@ -148,7 +148,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 			else
 			{
 				// Look for new estimate in max peaks for base freq
-				uint32_t diff = 9999;
+				int32_t diff = 9999;
 				for (uint16_t i = 0; i < R0_count; i++)
 				{
 					if (abs(R0[i]-N_prev)<diff)

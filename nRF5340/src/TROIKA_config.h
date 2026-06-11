@@ -8,7 +8,7 @@
 #define BLOCK_SIZE 50 /* Number of samples processed per block */
 
 //Signal decomposition
-#define L 800
+#define L 900
 #define K (WIN_LENGTH - L + 1)
 #define VECTOR_COUNT 30
 //SSR parameters

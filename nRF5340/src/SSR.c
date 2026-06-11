@@ -20,11 +20,11 @@ void get_ssr_frequencies(float32_t* frequencies)
 void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
 {
     init_sine_lut();
-    static float32_t x_cmsis[2 * density] = {0};
-    static float32_t residual[WIN_LENGTH*2];
-    static float32_t magnitudes[density];
-    static uint32_t top_indices[SPARSITY];
-    static float32_t grad[density*2];
+    float32_t x_cmsis[2 * density] = {0};
+    float32_t residual[WIN_LENGTH*2];
+    float32_t magnitudes[density];
+    uint32_t top_indices[SPARSITY];
+    float32_t grad[density*2];
 
   
     for (uint32_t i = 0; i < iterations; i++)

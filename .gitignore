@@ -4,3 +4,7 @@
 pypg/
 reading/
 build/
+.vscode/
+datasets/
+OpenWearables/*
+!OpenWearables/open_wearable/lib/apps/heart_tracker
