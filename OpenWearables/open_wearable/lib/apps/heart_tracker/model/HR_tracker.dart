@@ -5,7 +5,7 @@ import 'dart:math';
 
 import 'troika_detector.dart';
 
-final troikaDetector _detector = const troikaDetector();
+final TroikaDetector _detector = const TroikaDetector();
 
 enum PpgSignalQuality {
   unavailable,
@@ -117,8 +117,8 @@ class PpgFilter {
         _displaySignalController?.add((sample.timestamp, sample.red));
 
         // Add the fresh sample to your buffer (using green channel as an example)
-        _ppgBuffer.add(sample.green);
-
+        _ppgBuffer.add(sample.red);
+        _samplesCounter++;
         //  Maintain a strict maximum size of 1000 samples (Sliding Window)
         if (_ppgBuffer.length > _maxBufferSize) {
           _ppgBuffer.removeAt(0); // Evict the oldest sample
@@ -127,11 +127,9 @@ class PpgFilter {
         // Trigger the custom detector every 200 incoming samples
         // We also check that the buffer is full so your math doesn't run on partial data
         if (_samplesCounter % _triggerInterval == 0) {
+
           if (_ppgBuffer.length == _maxBufferSize)
           {
-            _samplesCounter -= _triggerInterval;
-            // Hand BOTH snapshots to your calculation function
-            // 3. CALL YOUR SEPARATE FILE METHOD HERE
             final finalBpm = _detector.calculateHeartRate(
               ppgData: _ppgBuffer,
               motionData: _motionBuffer,
@@ -139,7 +137,8 @@ class PpgFilter {
             );
             _heartRateController?.add(finalBpm);
             _signalQualityController?.add(PpgSignalQuality.good);
-          } else {
+          }
+          else {
             print("Interval hit, but buffer is still filling up... (${_ppgBuffer.length}/$_maxBufferSize)");
           }
         }

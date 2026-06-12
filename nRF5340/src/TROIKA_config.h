@@ -1,8 +1,7 @@
 #ifndef TROIKA_config
 #define TROIKA_config
 
-#define WIN_LENGTH   1000  //TODO: Create config file
-
+#define WIN_LENGTH   1000  
 // Preprocessing parameters
 #define NUM_TAPS   31 /* Number of taps in the FIR filter (length of the moving average window) */
 #define BLOCK_SIZE 50 /* Number of samples processed per block */

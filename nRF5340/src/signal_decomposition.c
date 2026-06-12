@@ -126,9 +126,9 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
    
     float32_t left_vecs_data[(WIN_LENGTH-K) * VECTOR_COUNT];
   
-      arm_matrix_instance_f32 right_vecs_cmsis;
+    arm_matrix_instance_f32 right_vecs_cmsis;
     arm_matrix_instance_f32 left_vecs_cmsis;
-        arm_mat_init_f32(&right_vecs_cmsis, K, VECTOR_COUNT, right_vecs_data);
+    arm_mat_init_f32(&right_vecs_cmsis, K, VECTOR_COUNT, right_vecs_data);
     arm_mat_init_f32(&left_vecs_cmsis, (WIN_LENGTH-K), VECTOR_COUNT, left_vecs_data);
    
  
@@ -145,15 +145,6 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     }
 
     /*
-      # V (right_vecs) comes from the columns of Q, so V^T is Q.T
-        _, right_vecs = dsp.arm_mat_trans_f32(Q)  
-
-        _, T1_inst = dsp.arm_mat_mult_f32(A_orig, Q)
-        left_vecs = np.zeros(T1_inst.shape)
-        
-        for idx in range(len(inv_s)):
-            scale = inv_s[idx]
-            left_vecs[:,idx] = dsp.arm_scale_f32(T1_inst[:,idx],scale)
 
     TODO: 1. Implement reconstruction step
           2. Check if it work
@@ -168,12 +159,11 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
 
     // Step 4. Reconstructing
     
-    float32_t PPG_clean[WIN_LENGTH];
     uint16_t diagonal_counts[WIN_LENGTH];
     uint16_t counts_initialized = 0;
 
     // 1. Wipe out our 4KB 1D reconstruction buffer
-    arm_fill_f32(0.0f, PPG_clean, WIN_LENGTH);
+    arm_fill_f32(0.0f, PPG_decomposed, WIN_LENGTH);
 
     // 2. Pre-calculate diagonal weights once at system boot (Saves CPU cycles)
     if (counts_initialized==0) {
@@ -186,53 +176,37 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
         counts_initialized = 1;
     }
 
-    // 3. The Main Reconstruction Loop
-    for (uint32_t i = 0; i < VECTOR_COUNT; i++) {
-        float32_t sigma = singular_values[i];
-        if (sigma == 0.0f) continue;
-        /*
-        // --- Frequency Filter Guards ---
-        if (U_dominant_freqs[i] > 5.0f || U_dominant_freqs[i] < 0.3f) continue;
+// Allocate a zeroed-out buffer for the reconstructed trajectory matrix
+//float32_t X_clean[L * K] = {0.0f};
 
-        // --- FIXED: Motion Artifact Filter Guard ---
-        bool is_motion_artifact = false;
-        for (uint32_t a = 0; a < num_acc_freqs; a++) {
-            float32_t difference = U_dominant_freqs[i] - ACC_dominant_freq_hz[a];
-            if (difference < 0.2f && difference > -0.2f) {
-                is_motion_artifact = true;
-                break; // Signal matches movement, trigger flag and exit loop
-            }
-        }
-        if (is_motion_artifact) continue; // Skip this whole component safely
-        */
-        // --- Fused Outer Product + Diagonal Averaging ---
-        for (uint32_t row = 0; row < L; row++) {
-            // TODO: Rewrite using left and right vectors
-            // Fetch U[:, i]. U is stored flat in row-major layout
-            float32_t u_val = Q_cmsis.pData[i * VECTOR_COUNT + row]; 
+// 3. The Main Reconstruction Loop
+for (uint32_t i = 0; i < VECTOR_COUNT; i++) 
+{
+    float32_t sigma = singular_values[i];
+    if (sigma <= 1e-6f) continue; 
+    
+    // --- [Your Guards Go Here] ---
+
+    // Fused Outer Product into X_clean
+    for (uint32_t row = 0; row < L; row++) {
+        float32_t scaled_u = sigma * left_vecs_cmsis.pData[(row * VECTOR_COUNT) + i]; 
+
+        for (uint32_t col = 0; col < K; col++) {
+            float32_t vt_val = right_vecs_cmsis.pData[(col * VECTOR_COUNT) + i];
             
-            // Premultiply by sigma outside the innermost loop to save 600 multiplications per row!
-            float32_t scaled_u = sigma * u_val;
-
-            for (uint32_t col = 0; col < K; col++) {
-                // ADJUSTMENT: Fetch Vt[i, col]. 
-                // Since Vt is the transpose of Q, Vt[i, col] is exactly equal to Q[col, i].
-                // Q has a row width of VECTOR_COUNT, so we stride down 'col' rows to get column 'i'.
-                float32_t vt_val = Q_cmsis.pData[i * VECTOR_COUNT + col];
-
-                // Map 2D matrix indices directly to the 1D time-domain index
-                uint32_t t_idx = row + col;
-
-                // Accumulate the scalar value straight into your 1D target buffer
-                PPG_clean[t_idx] += scaled_u * vt_val;
-            }
+            // Row-major index for our L x K matrix
+            uint32_t mat_idx = (row * K) + col; 
+            
+            // Accumulate the outer product component
+           // X_clean[mat_idx] += scaled_u * vt_val;
         }
     }
+}
 
     // 4. Final Diagonal Averaging Step (Normalization)
     for (uint32_t t = 0; t < WIN_LENGTH; t++) {
         if (diagonal_counts[t] > 0) {
-            PPG_clean[t] /= (float32_t)diagonal_counts[t];
+            PPG_decomposed[t] /= (float32_t)diagonal_counts[t];
         }
     }
 }

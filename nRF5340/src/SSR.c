@@ -73,7 +73,7 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
             // Imaginary part
             residual[j*2+1] = -predictions[j*2+1];
         }
-        // C. Gradient Step: x = x + mu * (Phi_real_T @ residual)
+        // C. Gradient Step: x = x + mu * (Phi_T @ residual)
         
         for (uint32_t j = 0; j < density; j++)
         {
