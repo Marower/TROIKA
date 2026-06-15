@@ -4,17 +4,21 @@ import 'package:ml_linalg/matrix.dart';
 import 'package:ml_linalg/linalg.dart';
 import 'package:scidart/scidart.dart';
 import 'package:scidart/numdart.dart';
+import 'fast_svd.dart';
+import 'package:fftea/fftea.dart'; // Import the fast FFT engine
 
 /*To utilize these math extensions for your custom detector pipeline,
  open up your project's root pubspec.yaml file and register them under
  your dependencies block:
     scidart: ^0.0.2-dev.1 # For DSP, FFTs, and Peak finding
     ml_linalg: ^13.12.0    # For SIMD hardware-accelerated matrix math
+    fftea: ^1.5.0+1
  And run command:
     flutter pub get
  */
 
 int globalNPrevious = -1;
+double freqHR = -1.0;
 int deltaS = 16;
 int h = 0;
 double threshold = 0.0;
@@ -35,7 +39,7 @@ class TroikaDetector {
     // Signal frequencies are hard coded in hear_tracker_page.dart
 
     // 1. Preprocessing, bandpass filtering
-    final int numSamples = 1000;
+    final int numSamples = ppgData.length;
 
     // Design the Bandpass Filter using firwin
     final int numtaps = 31; // Filter length (must be odd for bandpass filters)
@@ -65,15 +69,179 @@ class TroikaDetector {
     var filteredMagnitude = lfilter(b, a, Array(motionData));
 
     // 2. Signal Decomposition
+    // Embedding
+    final int L = 600;
+    final int K = numSamples - L + 1;
 
+    final Y = Matrix.fromRows(
+        List.generate(L, (i) => Vector.fromList(filteredPPG.sublist(i, i + K)))
+    );
+
+    // 2. FAST MULTIPLICATION (ml_linalg)
+    final A = Y * Y.transpose();
+
+    // SVD
+    final svd = powerIterationSVD(A, 30);
+    final Matrix U = svd.U; // Size: (L x k)
+    final Vector S = svd.S;
+
+    // Grouping
+    final int nFFT = 1024;
+    final fftEngine = FFT(nFFT);
+    // A Real FFT yields unique frequency bins up to (nFft / 2)
+    final int halfBins = (nFFT / 2).floor();
+
+    // Estimate dominant frequencies in Acc
+    final int componentLength = filteredMagnitude.length;
+    List<double> paddedSignal = List<double>.generate(nFFT, (j) =>
+    j < componentLength ? filteredMagnitude[j] : 0.0
+    );
+    final Float64x2List fftMagnitudeOutputComplex = fftEngine.realFft(paddedSignal);
+    List<double> accMagnitudes = fftMagnitudeOutputComplex.take(halfBins).map((bin)
+      => sqrt(bin.x * bin.x + bin.y * bin.y)).toList();
+
+    double sum = accMagnitudes.reduce((a, b) => a + b);
+    double mean = sum / accMagnitudes.length;
+
+    // Calculate Standard Deviation
+    double varianceSum = accMagnitudes
+        .map((x) => pow(x - mean, 2))
+        .reduce((a, b) => a + b)
+        .toDouble();
+
+    double std = sqrt(varianceSum / (accMagnitudes.length-1));
+    final double accThreshold = mean + 0.7 * std;
+
+    List<double> accFrequencies = [];
+    for (int i = 0; i < accMagnitudes.length; i++)
+      {
+        if (accMagnitudes[i]>accThreshold)
+          {
+            final double freq = (i*sampleFreqHz)/nFFT;
+            if ((freq<lowFreq) || (freq> highFreq))
+              {
+                accFrequencies.add(freq);
+              }
+          }
+      }
+
+    // Estimate dominant frequencies of left-singular vectors (U)
+    final int numComponents = U.columns.length;
+
+    List<double> uDominantFrequencies = List<double>.filled(numComponents, 0.0);
+
+    for (int i = 0; i < numComponents; i++) {
+      Vector componentVector = U.getColumn(i);
+
+      final int componentLength = componentVector.length;
+      List<double> paddedSignal = List<double>.generate(nFFT, (j) =>
+      j < componentLength ? componentVector[j] : 0.0
+      );
+      final Float64x2List fftOutputComplex = fftEngine.realFft(paddedSignal);
+      double peakValue = -double.infinity;
+      int peakIndex = 0;
+
+
+      for (int idx = 0; idx < halfBins; idx++) {
+        // fftea packs complex components into SIMD lanes: lane.x = real, lane.y = imaginary
+        final Float64x2 complexBin = fftOutputComplex[idx];
+        final double real = complexBin.x;
+        final double imag = complexBin.y;
+
+        // Complex Magnitude = sqrt(real^2 + imag^2)
+        final double magnitude = sqrt((real * real) + (imag * imag));
+
+        // Track the absolute highest amplitude frequency bin
+        if (magnitude > peakValue) {
+          peakValue = magnitude;
+          peakIndex = idx;
+        }
+      }
+
+      double dominantFrequencyHz = (peakIndex * sampleFreqHz) / nFFT;
+      uDominantFrequencies[i] = dominantFrequencyHz;
+    }
+
+
+    // Reconstructing
+    Matrix trajectoryReconstructed = Matrix.fromRows(
+        List.generate(L, (_) => Vector.zero(K))
+    );
+
+    for (int i = 0; i < S.length; i++) {
+      double sigma = S[i];
+      if (sigma == 0)
+        { // It's 0 so skip
+          continue;
+        }
+      if (uDominantFrequencies[i]<lowFreq)
+        {// Skip components outside HR range
+          continue;
+        }
+      if (uDominantFrequencies[i]>highFreq)
+        {
+          continue;
+        }
+      var movementArtefact = false;
+      for (double freq in accFrequencies) {
+        if((uDominantFrequencies[i]-freq).abs()<0.2)
+          {
+            if ((uDominantFrequencies[i]-freqHR).abs()>0.2)
+             {
+               movementArtefact = true;
+               break;
+             }
+          }
+      }
+      if (movementArtefact)
+        {
+          continue;
+        }
+      Matrix uCol2d = Matrix.fromColumns([U.getColumn(i)]);
+      Vector vRowVector = U.getColumn(i);
+      if (vRowVector.length < K) {
+        vRowVector = Vector.fromList(
+            List<double>.generate(K, (idx) => idx < vRowVector.length ? vRowVector[idx] : 0.0)
+        );
+      } else if (vRowVector.length > K) {
+        vRowVector = Vector.fromList(vRowVector.take(K).toList());
+      }
+      Matrix vRow2d = Matrix.fromRows([vRowVector]);
+
+      Matrix componentMatrix = uCol2d * vRow2d; // Result: (600 x 600)
+      Matrix scaledComponentMatrix = componentMatrix * sigma;
+      trajectoryReconstructed = trajectoryReconstructed + scaledComponentMatrix;
+    }
+
+    List<double> reconstructedSignal = List<double>.filled(numSamples, 0.0);
+    List<int> counts = List<int>.filled(numSamples, 0);
+    for (int i = 0; i < L; i++)
+    {
+      for (int j = 0; j < K; j++)
+      {
+        // The anti-diagonal index in the 1D array is simply the sum of row and column indices
+        int timeIndex = i + j;
+
+        //Accumulate the value from the matrix into the 1D signal
+        reconstructedSignal[timeIndex] += trajectoryReconstructed[i][j];
+
+        //  Increment the overlap counter for this specific time step
+        counts[timeIndex] += 1;
+      }
+    }
+    for (int i = 0; i < reconstructedSignal.length; i++) {
+      if (counts[i] != 0) { // Safety check to avoid division by zero
+        reconstructedSignal[i] /= counts[i];
+      }
+    }
 
     // 3. Temporal Difference Operation
-    for (int i = 0; i < (filteredPPG.length - 1); i++) {
-      filteredPPG[i] = filteredPPG[i] - filteredPPG[i + 1];
+    for (int i = 0; i < (reconstructedSignal.length - 1); i++) {
+      reconstructedSignal[i] = reconstructedSignal[i] - reconstructedSignal[i + 1];
     }
-    filteredPPG[filteredPPG.length - 1] = 0;
+    reconstructedSignal[reconstructedSignal.length - 1] = 0;
     // Convert to vector, PPG will be not modified
-    final vectorPPG = Vector.fromList(filteredPPG, dtype: DType.float32);
+    final vectorPPG = Vector.fromList(reconstructedSignal, dtype: DType.float32);
     // 4. Sparse Signal Reconstruction (SSR) for spectrum estimation
 
     final int kMin = (lowFreq * numSamples / sampleFreqHz).floor();
@@ -93,7 +261,7 @@ class TroikaDetector {
         dtype: DType.float32
     );
 
-    // 2. Generate the Imaginary Matrix (sin)
+    // Generate the Imaginary Matrix (sin)
     final phiMatrixIm = Matrix.fromRows(
         List.generate(numSamples, (r) =>
             Vector.fromList(
@@ -188,14 +356,14 @@ class TroikaDetector {
     final xImFinal = Vector.fromList(xImArray, dtype: DType.float32);
 
     // Final result of RRS
-    final List<double> magnitudesList = List.generate(
+    List<double> magnitudesList = List.generate(
         xReFinal.length, (i) =>
         sqrt((xReFinal[i] * xReFinal[i]) + (xImFinal[i] * xImFinal[i]))
     );
     final List<double> frequencies = List.generate(density, (i) => (kMin +
         (i * ((kMax - kMin) / (density - 1)))) * sampleFreqHz / numSamples);
     // 5. Spectral Peak Tracking
-
+    magnitudesList = magnitudesList.map((num) => num.isFinite ? num : 0.0).toList();
     double maxValue = magnitudesList.reduce(max);
     int maxIndex = magnitudesList.indexOf(maxValue);
     int estimatedIndex = 0;
@@ -215,6 +383,7 @@ class TroikaDetector {
 
         if (minSearch < 0) minSearch = 0;
         if (maxSearch > density) maxSearch = density;
+
         List<int> findThreeHighestPeaks(List<double> magnitudes, int minIdx, int maxIdx) {
           List<double> maxValues = [0.0, 0.0, 0.0];
           List<int> maxIdxs = [-1, -1, -1];
@@ -267,15 +436,69 @@ class TroikaDetector {
           double tolerance = 0.06;
           //TODO: fill this part
           if (r1.isNotEmpty) {
-
+            var baseFreqs = r0.map((index) => frequencies[index]).toList();
+            var harmonicFreqs = r1.map((index) => frequencies[index]).toList();
+            double tolerance = 0.06;
+            // Create an empty strongly-typed list for the estimates
+            List<double> nEst = [];
+            for (var b in baseFreqs) {
+              for (var h in harmonicFreqs) {
+                // In Dart, abs() is called as a method on the evaluated number
+                if ((b * 2 - h).abs() <= tolerance) {
+                  nEst.add(b); // Python's .append() is .add() in Dart
+                }
+              }
+            }
+            if (nEst.isEmpty) {
+              estimatedIndex = 0;
+              for (var r in r0)
+              {
+                if ((r-globalNPrevious).abs()<(estimatedIndex-globalNPrevious).abs())
+                {
+                  estimatedIndex = r;
+                }
+              }
+            }
+            else if (nEst.length == 1) {
+              List<int> candidates = [];
+              // Get indexes of candidates
+              for (int i = 0; i < nEst.length; i++) {
+                if (baseFreqs.contains(nEst[i])) {
+                  candidates.add(r0[i]);
+                }
+              }
+              // find the closest to previous one
+              estimatedIndex = candidates[0];
+              for (var r in candidates)
+              {
+                if ((r-globalNPrevious).abs()<(estimatedIndex-globalNPrevious).abs())
+                {
+                  estimatedIndex = r;
+                }
+              }
+            }
           }
-        } else {
+          else
+          {
+              estimatedIndex = r0[0];
+              for (var r in r0)
+              {
+                if ((r-globalNPrevious).abs()<(estimatedIndex-globalNPrevious).abs())
+                {
+                  estimatedIndex = r;
+                }
+              }
+          }
+
+        } else
+        {
           // Case 3: No valid tracking peaks found. Keep history state intact.
           estimatedIndex = globalNPrevious;
           h += 1;
         }
 
       }
+      freqHR = frequencies[estimatedIndex];
       double estimatedHR = frequencies[estimatedIndex] * 60.0;
       return estimatedHR;
     }

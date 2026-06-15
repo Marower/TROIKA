@@ -30,6 +30,8 @@ class PpgOpticalSample {
   });
 }
 
+
+
 class PpgMotionSample {
   final int timestamp;
   final double x;
@@ -130,6 +132,7 @@ class PpgFilter {
 
           if (_ppgBuffer.length == _maxBufferSize)
           {
+
             final finalBpm = _detector.calculateHeartRate(
               ppgData: _ppgBuffer,
               motionData: _motionBuffer,
@@ -137,6 +140,7 @@ class PpgFilter {
             );
             _heartRateController?.add(finalBpm);
             _signalQualityController?.add(PpgSignalQuality.good);
+
           }
           else {
             print("Interval hit, but buffer is still filling up... (${_ppgBuffer.length}/$_maxBufferSize)");
