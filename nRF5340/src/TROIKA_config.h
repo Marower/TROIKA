@@ -8,8 +8,9 @@
 
 //Signal decomposition
 #define L 900
-#define K (WIN_LENGTH - L + 1)
+#define K (WIN_LENGTH - L)
 #define VECTOR_COUNT 30
+
 //SSR parameters
 #define SAMPLE_RATE 125
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
@@ -20,7 +21,7 @@
 // 1.0 / sqrt(1000)
 #define PHI_NORM_SCALE    (1.0f / 31.6227766f) 
 #define FUNDAMENTAL_FREQUENCY ((2.0f * PI) / WIN_LENGTH)
-#define LUT_SIZE 1024
+#define LUT_SIZE 4096
 #define LUT_MASK (LUT_SIZE - 1) // Fast modulo if size is power of 2
 
 // Spectral peak tracking

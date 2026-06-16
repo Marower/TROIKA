@@ -346,15 +346,6 @@ class _HeartTrackerPageState extends State<HeartTrackerPage> {
           group: WearableDisplayGroup.single(wearable: widget.wearable),
         ),
         const SizedBox(height: 12),
-        StreamBuilder<PpgSignalQuality>(
-          stream: signalQualityStream,
-          initialData: PpgSignalQuality.unavailable,
-          builder: (context, snapshot) {
-            final quality = snapshot.data ?? PpgSignalQuality.unavailable;
-            return _SignalQualityCard(quality: quality);
-          },
-        ),
-        const SizedBox(height: 12),
         StreamBuilder<double?>(
           stream: heartRateStream,
           builder: (context, snapshot) {
@@ -370,9 +361,8 @@ class _HeartTrackerPageState extends State<HeartTrackerPage> {
         ),
         const SizedBox(height: 12),
         _SignalPanelCard(
-          title: 'Filtered PPG',
-          subtitle: 'Live PPG with a basic pulse-band band-pass filter '
-              '(0.5-3.2 Hz).',
+          title: 'PPG',
+          subtitle: 'Live input PPG',
           icon: Icons.show_chart_rounded,
           chartStream: displayPpgSignalStream,
           timestampExponent: widget.ppgSensor.timestampExponent,

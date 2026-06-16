@@ -123,13 +123,12 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     }
    
     float32_t right_vecs_data[K * VECTOR_COUNT];
-   
-    float32_t left_vecs_data[(WIN_LENGTH-K) * VECTOR_COUNT];
+    float32_t left_vecs_data[L * VECTOR_COUNT];
   
     arm_matrix_instance_f32 right_vecs_cmsis;
     arm_matrix_instance_f32 left_vecs_cmsis;
     arm_mat_init_f32(&right_vecs_cmsis, K, VECTOR_COUNT, right_vecs_data);
-    arm_mat_init_f32(&left_vecs_cmsis, (WIN_LENGTH-K), VECTOR_COUNT, left_vecs_data);
+    arm_mat_init_f32(&left_vecs_cmsis, L, VECTOR_COUNT, left_vecs_data);
    
  
     arm_mat_trans_f32(&Q_cmsis,&right_vecs_cmsis);
@@ -137,7 +136,7 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     for (uint16_t scaleIdx = 0; scaleIdx < VECTOR_COUNT; scaleIdx++)
     {  
         float32_t scale = singular_values[scaleIdx];
-        for (uint16_t row; row<(WIN_LENGTH-K); row++)
+        for (uint16_t row = 0; row<L; row++)
         {
             left_vecs_cmsis.pData[row*VECTOR_COUNT+scaleIdx] /= scale;
         }
@@ -159,53 +158,40 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
 
     // Step 4. Reconstructing
     
-    uint16_t diagonal_counts[WIN_LENGTH];
+    uint16_t diagonal_counts[WIN_LENGTH] ={0};
     uint16_t counts_initialized = 0;
 
     // 1. Wipe out our 4KB 1D reconstruction buffer
     arm_fill_f32(0.0f, PPG_decomposed, WIN_LENGTH);
 
-    // 2. Pre-calculate diagonal weights once at system boot (Saves CPU cycles)
-    if (counts_initialized==0) {
-        memset(diagonal_counts, 0, sizeof(uint16_t) * WIN_LENGTH);
+    //  The Main Reconstruction Loop
+    for (uint32_t i = 0; i < VECTOR_COUNT; i++) 
+    {
+        float32_t sigma = singular_values[i];
+        if (sigma <= 1e-6f) continue; 
+        
+        // --- Grouping rules ---
+
+        // Fused Outer Product into X_clean
         for (uint32_t row = 0; row < L; row++) {
+            float32_t scaled_u = sigma * left_vecs_cmsis.pData[(row*VECTOR_COUNT) + i*VECTOR_COUNT]; 
             for (uint32_t col = 0; col < K; col++) {
-                diagonal_counts[row + col]++;
+                float32_t vt_val = right_vecs_cmsis.pData[(i * K) + col];
+                
+                // Row-major index for our L x K matrix
+                uint32_t mat_idx = row + col; 
+                
+                // Accumulate the outer product component
+                PPG_decomposed[mat_idx] += scaled_u * vt_val;
+                diagonal_counts[mat_idx]++;
             }
         }
-        counts_initialized = 1;
     }
-
-// Allocate a zeroed-out buffer for the reconstructed trajectory matrix
-//float32_t X_clean[L * K] = {0.0f};
-
-// 3. The Main Reconstruction Loop
-for (uint32_t i = 0; i < VECTOR_COUNT; i++) 
-{
-    float32_t sigma = singular_values[i];
-    if (sigma <= 1e-6f) continue; 
-    
-    // --- [Your Guards Go Here] ---
-
-    // Fused Outer Product into X_clean
-    for (uint32_t row = 0; row < L; row++) {
-        float32_t scaled_u = sigma * left_vecs_cmsis.pData[(row * VECTOR_COUNT) + i]; 
-
-        for (uint32_t col = 0; col < K; col++) {
-            float32_t vt_val = right_vecs_cmsis.pData[(col * VECTOR_COUNT) + i];
-            
-            // Row-major index for our L x K matrix
-            uint32_t mat_idx = (row * K) + col; 
-            
-            // Accumulate the outer product component
-           // X_clean[mat_idx] += scaled_u * vt_val;
-        }
-    }
-}
 
     // 4. Final Diagonal Averaging Step (Normalization)
     for (uint32_t t = 0; t < WIN_LENGTH; t++) {
         if (diagonal_counts[t] > 0) {
+            diagonal_counts[t] /= VECTOR_COUNT;
             PPG_decomposed[t] /= (float32_t)diagonal_counts[t];
         }
     }

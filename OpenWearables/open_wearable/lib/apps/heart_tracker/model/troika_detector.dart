@@ -1,6 +1,12 @@
-import 'dart:math';
+/* 16.06.2026 - Application works show number but required debugging
+* - check decomposition step and sparse signal reconstruction
+* - It will be nice to have some file stream source - play data from file
+*   instead of live stream.
+* - check computation time
+* - do all TODO
+* - add licence and author          */
+
 import 'dart:typed_data';
-import 'package:ml_linalg/matrix.dart';
 import 'package:ml_linalg/linalg.dart';
 import 'package:scidart/scidart.dart';
 import 'package:scidart/numdart.dart';
@@ -35,10 +41,12 @@ class TroikaDetector {
   }) {
     if (ppgData.isEmpty) return null;
 
-    // O. TODO: Check stream aligment for now lets assume that everything is ok
+    // O. TODO: Check stream alignment for now lets assume that everything is ok
     // Signal frequencies are hard coded in hear_tracker_page.dart
 
-    // 1. Preprocessing, bandpass filtering
+
+
+    /// 1. Preprocessing, bandpass filtering, windowing
     final int numSamples = ppgData.length;
 
     // Design the Bandpass Filter using firwin
@@ -47,9 +55,9 @@ class TroikaDetector {
     // Gradient step
     final double mu = 0.05;
     final int iterations = 30;
-    final int sparsity = 30;
+    final int sparsity = 40;
     // Define lower and upper cutoffs for the passband (e.g., 35Hz to 75Hz)
-    double lowFreq = 0.5;
+    double lowFreq = 0.6;
     double highFreq = 4.0;
     var cutoffFrequencies = Array([lowFreq, highFreq]);
 
@@ -60,24 +68,43 @@ class TroikaDetector {
         numtaps,
         cutoffFrequencies,
         pass_zero: false,
-        fs: sampleFreqHz
+        fs: sampleFreqHz,
     );
     // For an FIR filter, the denominator coefficients 'a' is simply [1.0]
     var a = Array([1.0]);
     // Apply the filter using lfilter
     var filteredPPG = lfilter(b, a, Array(ppgData));
     var filteredMagnitude = lfilter(b, a, Array(motionData));
+    // Window the data
+    // Generates an array of Hamming window coefficients of a given length
+    List<double> generateHammingWindow(int length) {
+      return List<double>.generate(length, (n) {
+        return 0.54 - 0.46 * cos((2 * pi * n) / (length - 1));
+      });
+    }
 
-    // 2. Signal Decomposition
+    final List<double> hammingWindow = generateHammingWindow(numSamples);
+
+    // Apply the window element-wise to the PPG array
+    final List<double> windowedPPG = List<double>.generate(numSamples, (i) {
+      return filteredPPG[i] * hammingWindow[i];
+    });
+
+    // Apply the window element-wise to the Motion array
+    final List<double> windowedMagnitude = List<double>.generate(numSamples, (i) {
+      return filteredMagnitude[i] * hammingWindow[i];
+    });
+
+
+
+    /// 2. Signal Decomposition
     // Embedding
     final int L = 600;
     final int K = numSamples - L + 1;
 
     final Y = Matrix.fromRows(
-        List.generate(L, (i) => Vector.fromList(filteredPPG.sublist(i, i + K)))
+        List.generate(L, (i) => Vector.fromList(windowedPPG.sublist(i, i + K))),
     );
-
-    // 2. FAST MULTIPLICATION (ml_linalg)
     final A = Y * Y.transpose();
 
     // SVD
@@ -92,13 +119,13 @@ class TroikaDetector {
     final int halfBins = (nFFT / 2).floor();
 
     // Estimate dominant frequencies in Acc
-    final int componentLength = filteredMagnitude.length;
+    final int componentLength = windowedMagnitude.length;
     List<double> paddedSignal = List<double>.generate(nFFT, (j) =>
-    j < componentLength ? filteredMagnitude[j] : 0.0
+    j < componentLength ? windowedMagnitude[j] : 0.0,
     );
     final Float64x2List fftMagnitudeOutputComplex = fftEngine.realFft(paddedSignal);
     List<double> accMagnitudes = fftMagnitudeOutputComplex.take(halfBins).map((bin)
-      => sqrt(bin.x * bin.x + bin.y * bin.y)).toList();
+      => sqrt(bin.x * bin.x + bin.y * bin.y),).toList();
 
     double sum = accMagnitudes.reduce((a, b) => a + b);
     double mean = sum / accMagnitudes.length;
@@ -135,7 +162,7 @@ class TroikaDetector {
 
       final int componentLength = componentVector.length;
       List<double> paddedSignal = List<double>.generate(nFFT, (j) =>
-      j < componentLength ? componentVector[j] : 0.0
+      j < componentLength ? componentVector[j] : 0.0,
       );
       final Float64x2List fftOutputComplex = fftEngine.realFft(paddedSignal);
       double peakValue = -double.infinity;
@@ -165,7 +192,7 @@ class TroikaDetector {
 
     // Reconstructing
     Matrix trajectoryReconstructed = Matrix.fromRows(
-        List.generate(L, (_) => Vector.zero(K))
+        List.generate(L, (_) => Vector.zero(K)),
     );
 
     for (int i = 0; i < S.length; i++) {
@@ -201,7 +228,7 @@ class TroikaDetector {
       Vector vRowVector = U.getColumn(i);
       if (vRowVector.length < K) {
         vRowVector = Vector.fromList(
-            List<double>.generate(K, (idx) => idx < vRowVector.length ? vRowVector[idx] : 0.0)
+            List<double>.generate(K, (idx) => idx < vRowVector.length ? vRowVector[idx] : 0.0),
         );
       } else if (vRowVector.length > K) {
         vRowVector = Vector.fromList(vRowVector.take(K).toList());
@@ -235,15 +262,17 @@ class TroikaDetector {
       }
     }
 
-    // 3. Temporal Difference Operation
+    /// 3. Temporal Difference Operation
     for (int i = 0; i < (reconstructedSignal.length - 1); i++) {
       reconstructedSignal[i] = reconstructedSignal[i] - reconstructedSignal[i + 1];
     }
     reconstructedSignal[reconstructedSignal.length - 1] = 0;
     // Convert to vector, PPG will be not modified
     final vectorPPG = Vector.fromList(reconstructedSignal, dtype: DType.float32);
-    // 4. Sparse Signal Reconstruction (SSR) for spectrum estimation
 
+
+
+    /// 4. Sparse Signal Reconstruction (SSR) for spectrum estimation
     final int kMin = (lowFreq * numSamples / sampleFreqHz).floor();
     final int kMax = (highFreq * numSamples / sampleFreqHz).ceil();
     final int density = 200;
@@ -251,26 +280,53 @@ class TroikaDetector {
     double step = (kMax - kMin) / (density - 1);
     // TODO: phi Matrixes should be initialized once
     // Generate the Real Matrix (cos)
-    final phiMatrixRe = Matrix.fromRows(
+    final Matrix rawPhiMatrixRe = Matrix.fromRows(
         List.generate(numSamples, (r) =>
             Vector.fromList(
                 List.generate(density, (c) =>
-                    cos((2 * pi / numSamples) * r * (kMin + (c * step)))),
-                dtype: DType.float32
-            )),
-        dtype: DType.float32
+                    cos((2 * pi / numSamples) * r * (kMin + (c * step))),
+                ),
+                dtype: DType.float32,
+            ),),
+        dtype: DType.float32,
     );
 
-    // Generate the Imaginary Matrix (sin)
-    final phiMatrixIm = Matrix.fromRows(
+    // Extract the columns, normalize each one
+    final List<Vector> normalizedColumns = List.generate(density, (c) {
+      // Grab the unnormalized column vector from our raw matrix
+      final Vector colVector = rawPhiMatrixRe.getColumn(c);
+      double norm = colVector.norm().toDouble();
+      double safeNorm = norm > 1e-3 ? norm : 0.001;
+
+      return colVector / safeNorm;
+    });
+
+    final phiMatrixRe = Matrix.fromColumns(normalizedColumns, dtype: DType.float32);
+
+    // Generate the Imaginary Matrix
+    final Matrix rawPhiMatrixIm = Matrix.fromRows(
         List.generate(numSamples, (r) =>
             Vector.fromList(
                 List.generate(density, (c) =>
-                    sin((2 * pi / numSamples) * r * (kMin + (c * step)))),
-                dtype: DType.float32
-            )),
-        dtype: DType.float32
+                    sin((2 * pi / numSamples) * r * (kMin + (c * step))),
+                ),
+                dtype: DType.float32,
+            ),),
+        dtype: DType.float32,
     );
+
+    // Extract the columns, normalize each one
+    final List<Vector> normalizedColumnsIm = List.generate(density, (c) {
+      // Grab the unnormalized column vector from our raw matrix
+      final Vector colVector = rawPhiMatrixIm.getColumn(c);
+      double norm = colVector.norm().toDouble();
+      double safeNorm = norm > 1e-3 ? norm : 0.001;
+
+      return colVector / safeNorm;
+    });
+
+    final phiMatrixIm = Matrix.fromColumns(normalizedColumnsIm, dtype: DType.float32);
+
     final phiMatrixReTransposed = phiMatrixRe.transpose();
     final phiMatrixImTransposed = phiMatrixIm.transpose();
 
@@ -291,17 +347,17 @@ class TroikaDetector {
         final phiRowIm = phiMatrixIm.getRow(i);
 
         // Perform the complex multiplication-accumulation for just this single row
-        // real_accum = (ph_re * x_re) - (ph_im * x_im)
+        // real_accumulation = (ph_re * x_re) - (ph_im * x_im)
         predictionReArray[i] = phiRowRe.dot(xRe) - phiRowIm.dot(xIm);
-        // imag_accum = (ph_re * x_im) + (ph_im * x_re)
+        // imag_accumulation = (ph_re * x_im) + (ph_im * x_re)
         predictionImArray[i] = phiRowRe.dot(xIm) + phiRowIm.dot(xRe);
       }
 
       //Calculate Residual error
       final predictionReVector = Vector.fromList(
-          predictionReArray, dtype: DType.float32);
+          predictionReArray, dtype: DType.float32,);
       final predictionImVector = Vector.fromList(
-          predictionImArray, dtype: DType.float32);
+          predictionImArray, dtype: DType.float32,);
       final residualReError = vectorPPG - predictionReVector;
       final residualImError = predictionImVector * -1.0;
 
@@ -329,13 +385,13 @@ class TroikaDetector {
       // Compute magnitudes utilizing element-wise math and SIMD acceleration
       // This performs: sqrt( (xRe * xRe) + (xIm * xIm) )
       final List<double> magnitudesList = List.generate(density, (i) => sqrt((xReArray[i] * xReArray[i]) +
-          (xImArray[i] * xImArray[i])));
+          (xImArray[i] * xImArray[i]),),);
 
       List<int> sortedIndexes = List.generate(density, (i) => i);
 
       //  Sort the indexes by comparing the values inside the magnitudesList
       sortedIndexes.sort((a, b) =>
-          magnitudesList[b].compareTo(magnitudesList[a]));
+          magnitudesList[b].compareTo(magnitudesList[a]),);
 
       // Extract top K highest peak indexes
       List<int> topKIndexes = sortedIndexes.sublist(0, sparsity);
@@ -358,19 +414,23 @@ class TroikaDetector {
     // Final result of RRS
     List<double> magnitudesList = List.generate(
         xReFinal.length, (i) =>
-        sqrt((xReFinal[i] * xReFinal[i]) + (xImFinal[i] * xImFinal[i]))
+        sqrt((xReFinal[i] * xReFinal[i]) + (xImFinal[i] * xImFinal[i])),
     );
     final List<double> frequencies = List.generate(density, (i) => (kMin +
-        (i * ((kMax - kMin) / (density - 1)))) * sampleFreqHz / numSamples);
-    // 5. Spectral Peak Tracking
-    magnitudesList = magnitudesList.map((num) => num.isFinite ? num : 0.0).toList();
-    double maxValue = magnitudesList.reduce(max);
-    int maxIndex = magnitudesList.indexOf(maxValue);
+        (i * ((kMax - kMin) / (density - 1)))) * sampleFreqHz / numSamples,);
+
+
+
+    /// 5. Spectral Peak Tracking
+    magnitudesList = magnitudesList.map((number) => number.isFinite ? number: 0.0).toList();
+
     int estimatedIndex = 0;
-    if (maxIndex >= 0) {
+
       // Dummy calculation outcome
       if(globalNPrevious<0.0)
       {
+        double maxValue = magnitudesList.reduce(max);
+        int maxIndex = magnitudesList.indexOf(maxValue);
         globalNPrevious = maxIndex;
         estimatedIndex = maxIndex;
         threshold = magnitudesList[maxIndex];
@@ -427,14 +487,12 @@ class TroikaDetector {
           int minSearchH = ((2 * globalNPrevious) - deltaS).round();
           int maxSearchH = ((2 * globalNPrevious) + deltaS).round();
           if (minSearchH < 0) minSearchH = 0;
-          if (maxSearchH > density) maxSearchH = density;
+          if (maxSearchH >= density) {maxSearchH = (density - 1);}
 
           r1 = findThreeHighestPeaks(magnitudesList, minSearchH, maxSearchH);
         }
         if (r0.isNotEmpty) {
-          h = 0; // Reset consecutive missing count
-          double tolerance = 0.06;
-          //TODO: fill this part
+          // TODO: Check how to avoid tracking harmonics as HR
           if (r1.isNotEmpty) {
             var baseFreqs = r0.map((index) => frequencies[index]).toList();
             var harmonicFreqs = r1.map((index) => frequencies[index]).toList();
@@ -494,16 +552,36 @@ class TroikaDetector {
         {
           // Case 3: No valid tracking peaks found. Keep history state intact.
           estimatedIndex = globalNPrevious;
+          deltaS += 4;
           h += 1;
+          // Decay threshold by 15% on failures so it can recover from noise spikes
+          threshold *= 0.85;
+          // TODO: Upgrade fault detection. At some point it doesn't make sense.
+          //  For example where signal is missing.
+          //
+          if (h > 6)
+            {
+              globalNPrevious = -1;
+              double estimatedHR = 0.0;
+              return estimatedHR;
+            }
         }
 
       }
+      if (globalNPrevious != estimatedIndex)
+        {
+          h = 0; // Reset consecutive missing count
+          globalNPrevious = estimatedIndex;
+          deltaS = 16;
+        }
+      else
+        {
+          h++;
+          deltaS += 4;
+        }
       freqHR = frequencies[estimatedIndex];
       double estimatedHR = frequencies[estimatedIndex] * 60.0;
       return estimatedHR;
     }
-    else {
-      return 0.0;
-    }
+
   }
-}
