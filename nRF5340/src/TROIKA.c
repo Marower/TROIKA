@@ -3,10 +3,11 @@
 	There may be two sources of error QR algorithm and reconstruction loop. I try to implement Modified 
 	Gram-Schmidt QR method. 
 
-    TODO: 1. Go through literature check how proper method should look
-          2. Check if the implementation is corect
-          3. Implement grouping step
-		  4. Check timing, can it work in real time?
+    TODO: 1. Check original implementation from Jupyter, maybe is ok? Memory constrains
+		  2. Go through literature check how proper Modified Gram-Schmidt method should look
+          3. Check if the implementation is corect
+          4. Implement grouping step
+		  5. Check timing, can it work in real time?
     */
 
 
