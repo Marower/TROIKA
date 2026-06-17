@@ -2,6 +2,42 @@
 #include "TROIKA_config.h"
 #include "arm_math.h" 
 #include <stdlib.h>
+#include <stdio.h>
+
+void hankel_LxK_mult_fast(const float32_t *pInput, 
+                              const arm_matrix_instance_f32 *pQ, 
+                              arm_matrix_instance_f32 *pOut) 
+{
+    uint16_t q_cols = pQ->numCols;
+    float32_t *pQ_data = pQ->pData;
+    float32_t *pOut_data = pOut->pData;
+
+    // Loop over the L rows of the Hankel matrix
+    for (uint16_t i = 0; i < L; i++) {
+        
+        // Optimization: Create a pointer to the start of the current Hankel row.
+        // For a Hankel matrix, row 'i' is just a shifting window into the input signal.
+        const float32_t *pInput_row = &pInput[i];
+        
+        // Loop over each column of the Q matrix
+        for (uint16_t j = 0; j < q_cols; j++) {
+            float32_t sum = 0.0f;
+            
+            // Pointer to the top of column 'j' in matrix Q
+            float32_t *pQ_col = &pQ_data[j];
+
+            // Unrolled or fast dot product over the 100 elements
+            for (uint16_t k = 0; k < K; k++) {
+                // pInput_row[k] reads input[i + k]
+                // pQ_col[k * q_cols] jumps down rows in column j
+                sum += pInput_row[k] * pQ_col[k * q_cols];
+            }
+
+            // Save directly to the output matrix
+            pOut_data[i * q_cols + j] = sum;
+        }
+    }
+}
 
 void compute_hankel_covariance(const float32_t* ppg_signal, float32_t* out) {
     // ASSUMPTION: ppg_signal has a minimum size of WIN_LENGTH
@@ -25,53 +61,63 @@ void compute_hankel_covariance(const float32_t* ppg_signal, float32_t* out) {
     }
 }
 
-void economy_qr_mgs(float32_t* Z, float32_t* Q, float32_t* R) {
-    // Z: Input matrix of shape (K x VECTOR_COUNT)
+void economy_qr_mgs(const float32_t* Z, float32_t* Q, float32_t* R) {
+    // Z: Input matrix of shape (K x VECTOR_COUNT) - read only
     // Q: Output matrix of shape (K x VECTOR_COUNT)
     // R: Output matrix of shape (VECTOR_COUNT x VECTOR_COUNT)
 
-    for (uint32_t i = 0; i < VECTOR_COUNT; i++) {
-        // 1. Extract i-th column of Z (which has K elements)
-        float32_t v_col[K];
-        for (uint32_t r = 0; r < K; r++) {
-            v_col[r] = Z[r * VECTOR_COUNT + i]; // Z has a row width of VECTOR_COUNT
+    // Step 1: Pre-copy the input matrix Z into the output matrix Q.
+    // In MGS, we progressively orthogonalize the columns of our target matrix.
+    for (uint32_t r = 0; r < K; r++) {
+        for (uint32_t c = 0; c < VECTOR_COUNT; c++) {
+            Q[r * VECTOR_COUNT + c] = Z[r * VECTOR_COUNT + c];
         }
+    }
 
-        // 2. Compute R[i,i] = norm(v_col)
+    // Initialize all elements of R to 0.0f (MGS expects an upper triangular matrix)
+    for (uint32_t i = 0; i < VECTOR_COUNT * VECTOR_COUNT; i++) {
+        R[i] = 0.0f;
+    }
+
+    for (uint32_t i = 0; i < VECTOR_COUNT; i++) {
+        // Step 2: Compute the norm of the i-th column of Q (which is already modified)
+        float32_t norm_sq = 0.0f;
+        for (uint32_t r = 0; r < K; r++) {
+            float32_t val = Q[r * VECTOR_COUNT + i];
+            norm_sq += val * val;
+        }
+        
         float32_t norm;
-        arm_rms_f32(v_col, K, &norm); // FIX: Total elements in v_col is K
-        norm *= sqrtf((float32_t)K);   // Convert RMS to L2 norm
-        R[i * VECTOR_COUNT + i] = norm; // FIX: R has a row width of VECTOR_COUNT
+        arm_sqrt_f32(norm_sq, &norm);
+        R[i * VECTOR_COUNT + i] = norm;
 
-        // SAFE GUARD: Check if the norm is effectively zero
+        // Step 3: Normalize the i-th column of Q in place
         if (norm > 1e-9f) {
-            float32_t inv_norm = 1.0f / norm; 
-            
-            // 3. Compute Q[:,i] = v_col / R[i,i]
+            float32_t inv_norm = 1.0f / norm;
             for (uint32_t r = 0; r < K; r++) {
-                Q[r * VECTOR_COUNT + i] = v_col[r] * inv_norm; // FIX: Q row width is VECTOR_COUNT
+                Q[r * VECTOR_COUNT + i] *= inv_norm;
             }
-        } 
-        else {
-            // Unreached/flatline branch safety
+        } else {
+            // Handle rank-deficient column safely
             for (uint32_t r = 0; r < K; r++) {
                 Q[r * VECTOR_COUNT + i] = 0.0f;
             }
-            R[i * VECTOR_COUNT + i] = 0.0f; 
+            R[i * VECTOR_COUNT + i] = 0.0f;
+            continue; // Skip projection since this direction has collapsed
         }
 
-        // 4. Project onto remaining columns of our economy size
-        for (uint32_t j = i + 1; j < VECTOR_COUNT; j++) { // FIX: Loop bounds stop at VECTOR_COUNT
-            // Compute dot product of Q[:,i] and Z[:,j]
+        // Step 4: Project the newly orthogonalized column i onto all remaining columns j
+        for (uint32_t j = i + 1; j < VECTOR_COUNT; j++) {
             float32_t dot = 0.0f;
+            // Compute dot product of Q[:, i] and the current state of Q[:, j]
             for (uint32_t r = 0; r < K; r++) {
-                dot += Q[r * VECTOR_COUNT + i] * Z[r * VECTOR_COUNT + j];
+                dot += Q[r * VECTOR_COUNT + i] * Q[r * VECTOR_COUNT + j];
             }
-            R[i * VECTOR_COUNT + j] = dot; // FIX: R row width is VECTOR_COUNT
+            R[i * VECTOR_COUNT + j] = dot;
 
-            // Update Z[:,j] = Z[:,j] - R[i,j] * Q[:,i]
+            // Subtract the projection: Q[:, j] = Q[:, j] - R[i, j] * Q[:, i]
             for (uint32_t r = 0; r < K; r++) {
-                Z[r * VECTOR_COUNT + j] -= dot * Q[r * VECTOR_COUNT + i];
+                Q[r * VECTOR_COUNT + j] -= dot * Q[r * VECTOR_COUNT + i];
             }
         }
     }
@@ -99,7 +145,8 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
         R_data[i] = (float32_t)rand() / (float32_t)RAND_MAX;
     }
 
-    economy_qr_mgs(Q_data, Q_data, R_data);
+    economy_qr_mgs(Q_data, Z_data, R_data);
+    arm_copy_f32(Z_data, Q_data, K * VECTOR_COUNT);
     
     arm_matrix_instance_f32 A_cmsis;
     arm_matrix_instance_f32 Z_cmsis;
@@ -118,7 +165,7 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     float32_t singular_values [VECTOR_COUNT];
     for (uint32_t idx = 0; idx< VECTOR_COUNT; idx++)
     {
-        float32_t value = fabsf(R_data[idx*VECTOR_COUNT]);
+        float32_t value = fabsf(R_data[idx * VECTOR_COUNT + idx]);
         arm_sqrt_f32(value, &singular_values[idx]);
     }
    
@@ -127,12 +174,14 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
   
     arm_matrix_instance_f32 right_vecs_cmsis;
     arm_matrix_instance_f32 left_vecs_cmsis;
-    arm_mat_init_f32(&right_vecs_cmsis, K, VECTOR_COUNT, right_vecs_data);
+    arm_mat_init_f32(&right_vecs_cmsis, VECTOR_COUNT, K, right_vecs_data);
     arm_mat_init_f32(&left_vecs_cmsis, L, VECTOR_COUNT, left_vecs_data);
    
  
     arm_mat_trans_f32(&Q_cmsis,&right_vecs_cmsis);
-    arm_mat_mult_f32(&A_cmsis,&Q_cmsis,&left_vecs_cmsis);
+    hankel_LxK_mult_fast(&PPG_in,&Q_cmsis,&left_vecs_cmsis);
+
+    /* Removed since during reconstruction loop this operation is inverted.
     for (uint16_t scaleIdx = 0; scaleIdx < VECTOR_COUNT; scaleIdx++)
     {  
         float32_t scale = singular_values[scaleIdx];
@@ -141,14 +190,7 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
             left_vecs_cmsis.pData[row*VECTOR_COUNT+scaleIdx] /= scale;
         }
 
-    }
-
-    /*
-
-    TODO: 1. Implement reconstruction step
-          2. Check if it work
-          3. Implement grouping step
-    */
+    }*/
 
     // Step 3: Grouping 
     // A. Estimate dominant frequencies in Acc
@@ -165,6 +207,7 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     arm_fill_f32(0.0f, PPG_decomposed, WIN_LENGTH);
 
     //  The Main Reconstruction Loop
+
     for (uint32_t i = 0; i < VECTOR_COUNT; i++) 
     {
         float32_t sigma = singular_values[i];
@@ -174,7 +217,8 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
 
         // Fused Outer Product into X_clean
         for (uint32_t row = 0; row < L; row++) {
-            float32_t scaled_u = sigma * left_vecs_cmsis.pData[(row*VECTOR_COUNT) + i*VECTOR_COUNT]; 
+            //float32_t scaled_u = sigma * left_vecs_cmsis.pData[(row*VECTOR_COUNT) + i];//repeated divide and mutiplication  
+            float32_t scaled_u = left_vecs_cmsis.pData[(row*VECTOR_COUNT) + i]; 
             for (uint32_t col = 0; col < K; col++) {
                 float32_t vt_val = right_vecs_cmsis.pData[(i * K) + col];
                 

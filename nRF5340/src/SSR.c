@@ -5,7 +5,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-//TODO: Check why this code generate NaNs
 
 volatile float32_t sine_lut[LUT_SIZE];
 // Call this once at MCU startup //TODO: move to constants
