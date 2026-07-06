@@ -1,11 +1,12 @@
 import numpy as np
 
 class TROIKAConfig:
-    def __init__(self, sampling_rate=125, win_duration=8, block_size=32, L = 900, vector_count = 30, N_fft = 1024,
-        low_freq = 0.4, high_freq = 5.0,  density = 200, iterations=50, mu = 0.05):
+    def __init__(self, sampling_rate=125, win_duration=8, winOverlap = 2, block_size=32, L = 400, vector_count = 60, N_fft = 1024,
+        low_freq = 0.4, high_freq = 5.0,  density = 200, iterations=150, mu = 0.03):
         # Configuration attributes
         self.samplerate = sampling_rate
         self.winDuration = win_duration
+        self.winOverlap = winOverlap
         self.winLength = int(np.floor(self.samplerate*self.winDuration))     # 8-second windows
 
         # denoise config

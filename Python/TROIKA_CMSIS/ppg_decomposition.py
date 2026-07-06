@@ -1,7 +1,7 @@
 import cmsisdsp as dsp
 import numpy as np
 
-def ppg_decomposition (ppg_window, mag_window, config):
+def ppg_decomposition (ppg_window, mag_window, config, state):
     # 2. Signal Decomposition
     # "Singular spectrum analysis (SSA) decomposes a time series into oscillatory components and
     # noise. It includes four steps: Embedding, Singular Value Decomposition (SVD), Grouping, and 
@@ -13,7 +13,6 @@ def ppg_decomposition (ppg_window, mag_window, config):
     # as rows. "In the Embedding Step, a time series y≜[y1,…,yM]T is mapped into an L×K matrix 
     # (K=M−L+1,L<M/2) called L-trajectory matrix"
 
-    #TODO: Move this into config and implement it
     L = config.L
     vector_count = config.vector_count
 
@@ -156,8 +155,8 @@ def ppg_decomposition (ppg_window, mag_window, config):
     # Calculate the true physical frequency
     ACC_dominant_freq_hz = [((idx_low + rel_idx) * samplerate) / N_fft for rel_idx in relative_peak_indices]
 
-    if 'N_prev' in locals() or 'N_prev' in globals():
-        HR_freq = estimated_freqs[N_est]
+    if state is not None:
+        HR_freq = state.last_HR
         for peak in ACC_dominant_freq_hz:
             difference = peak- HR_freq
             if difference < 0.2 and difference > -0.2:

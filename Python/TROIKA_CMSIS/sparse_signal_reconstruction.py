@@ -14,7 +14,6 @@ def sparse_signal_reconstruction (ppg_frame, config):
     # The signal has been bandpass filtered from 0.4 to 5 Hz. Thus, only the spectrum coefficients with the location 
     # indexes Nf satisfying Nf∈IΦ have nonzero values"
 
-    #TODO: Move this into config and implement it
     N = len(ppg_frame)
     samplerate = config.samplerate
     low_freq = config.low_freq
