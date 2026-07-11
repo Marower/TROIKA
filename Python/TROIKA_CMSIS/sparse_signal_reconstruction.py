@@ -28,6 +28,7 @@ def sparse_signal_reconstruction (ppg_frame, config):
     density = config.density # Since we use only part of the window (~4%) 4096*0.04~=200
     iterations=config.iterations
     mu = config.mu  # Step size (Learning rate)
+    K=config.sparsity 
     
     I_phi = np.linspace(k_min, k_max, density)
 
@@ -51,16 +52,14 @@ def sparse_signal_reconstruction (ppg_frame, config):
     # This ensures each column has an L2 norm of exactly 1.0
     Phi_complex = Phi_complex / column_norms
 
-    Phi_T = np.transpose(Phi_complex)
     # Convert to CMSIS complex number notation
     ppg_cmsis = ppg_complex.view(np.float32)
     Phi_cmsis = Phi_complex.view(np.float32)
-    Phi_T_cmsis = Phi_T.copy().view(np.float32)
+    Phi_H = Phi_complex.conj().T
+    Phi_T_cmsis = Phi_H.copy().view(np.float32)
 
     # Initialize x as (2M,) real (M frequencies, each has a Real and Imag component)
     x_cmsis = np.zeros(2 * Phi_complex.shape[1], dtype=np.float32)
-
-    K=int(np.ceil(0.15*density)) #Number of frequencies to keep (Sparsity)
 
 
     for _ in range(iterations):
@@ -112,8 +111,8 @@ def sparse_signal_reconstruction (ppg_frame, config):
             
         for q in range(M):
             if q not in top_indices:
-                x_cmsis[q*2] = 0
-                x_cmsis[q*2+1] = 0
+                x_cmsis[q*2] = 0.1 * x_cmsis[q*2]
+                x_cmsis[q*2+1] = 0.1 * x_cmsis[q*2+1]
     # Result of SSR
     magnitudes = dsp.arm_cmplx_mag_f32(x_cmsis)
     estimated_freqs = I_phi * samplerate / N

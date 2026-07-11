@@ -20,6 +20,7 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
     low_freq = config.low_freq
     high_freq = config.high_freq
     samplerate = config.samplerate
+    freq_tollerance = config.freq_tollerance
 
     M = len(ppg_window)
     K = M - L + 1
@@ -49,7 +50,8 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
             n, m = A.shape
         else:
             n,m=n_orig, m_orig
-            
+        # Force NumPy's random engine to produce the exact same sequence every run
+        np.random.seed(42)  
         Q = np.random.rand(n, k)
         R = np.random.rand(k, k)
 
@@ -57,7 +59,7 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
         Q = Q_out[:, :k]
         Q_prev = Q_out
         #this part does the block power iteration
-        for i in range(K):
+        for i in range(config.power_iterations):
             _, Z = dsp.arm_mat_mult_f32(A, Q)
             _, R_out, Q_out, _ = dsp.arm_mat_qr_f32(Z,0.1,R,Q)
             Q = Q_out[:, :k]
@@ -156,11 +158,11 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
     ACC_dominant_freq_hz = [((idx_low + rel_idx) * samplerate) / N_fft for rel_idx in relative_peak_indices]
 
     if state is not None:
-        HR_freq = state.last_HR
-        for peak in ACC_dominant_freq_hz:
-            difference = peak- HR_freq
-            if difference < 0.2 and difference > -0.2:
-                ACC_dominant_freq_hz.remove(peak)
+        HR_freq = state.last_HR / 60
+        ACC_dominant_freq_hz = [
+            peak for peak in ACC_dominant_freq_hz 
+            if abs(peak - HR_freq) >= freq_tollerance
+        ]
 
     # B. Estimate dominant frequencies of left-singular vectors (U)
     _, num_components = U.shape
@@ -190,20 +192,24 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
         sigma = s[i]
         
         # If dominat frequency of component is out of range, skip
-        if (U_dominant_frequencies[i] > 5.0):
+        if (U_dominant_frequencies[i] > high_freq):
             continue
-        if (U_dominant_frequencies[i] < 0.3):
+        if (U_dominant_frequencies[i] < low_freq):
             continue
         # Skip if component is associated with movement
         is_motion_artifact = False
         for ACC_freq in ACC_dominant_freq_hz:
             difference = U_dominant_frequencies[i] - ACC_freq
-            if difference < 0.2 and difference > -0.2:
+            if abs(difference) < freq_tollerance:
                 is_motion_artifact = True
                 break # Breaks out of the ACC loop
                 
         if is_motion_artifact:
-            continue #
+            if state is not None:
+                sigma = 0.0
+                continue
+            else:
+                sigma = sigma * 0.5 # Try to protect HR frequency, at this stage we don't know where it is
         
         if sigma == 0.0:
             continue
@@ -223,18 +229,12 @@ def ppg_decomposition (ppg_window, mag_window, config, state):
     reconstructed_signal = np.zeros(M, dtype=np.float32)
     counts = np.zeros(M, dtype=np.float32)
 
+
     for i in range(L):
-        for j in range(K):
-            # The anti-diagonal index in the 1D array is simply the sum of row and column indices
-            time_index = i + j
-            
-            # Accumulate the value from the matrix into the 1D signal
-            reconstructed_signal[time_index] += Trajectory_reconstructed[i, j]
-            
-            # Increment the overlap counter for this specific time step
-            counts[time_index] += 1.0
+        reconstructed_signal[i:i+K] += Trajectory_reconstructed[i, :]
+        counts[i:i+K] += 1.0
 
     # Divide by counts to get the True Mathematical Average
     reconstructed_signal /= counts
     ppg_window = reconstructed_signal
-    return reconstructed_signal
+    return reconstructed_signal, ACC_dominant_freq_hz

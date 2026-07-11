@@ -18,17 +18,19 @@ class TroikaEstimator:
         cleaned_ppg, acc_mag = denoise_signals(ppg_frame, acc_frame, self.config)
 
         # 2.Signal decomposition
-        cleaned_ppg = ppg_decomposition(cleaned_ppg, acc_mag, self.config, self.state)
+        cleaned_ppg, ACC_dominant_freq_hz = ppg_decomposition(cleaned_ppg, acc_mag, self.config, self.state)
 
         # 3. Temporal Difference Operation
         srcA = cleaned_ppg[1:]
         srcB = cleaned_ppg[:-1]
-        cleaned_ppg = dsp.arm_sub_f32(srcA, srcB)
+
+        cleaned_ppg[:-1] = dsp.arm_sub_f32(srcA, srcB)
+        cleaned_ppg[-1] = 0
 
         # 4. Sparse reconstruction
         magnitudes, estimated_freqs = sparse_signal_reconstruction(cleaned_ppg, self.config)
         
         # 5. Peak tracking
-        current_hr, self.state = peak_tracking(magnitudes, estimated_freqs, self.config, self.state)
+        current_hr, self.state = peak_tracking(magnitudes, estimated_freqs, ACC_dominant_freq_hz, self.config, self.state)
         
         return current_hr
