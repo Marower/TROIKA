@@ -1,7 +1,9 @@
 #ifndef TROIKA_config
 #define TROIKA_config
 
-#define WIN_LENGTH   1000  
+#define SAMPLE_RATE 125
+#define WIN_LENGTH   8*SAMPLE_RATE
+#define WIN_OVERLAP 2*SAMPLE_RATE
 // Preprocessing parameters
 #define NUM_TAPS   31 /* Number of taps in the FIR filter (length of the moving average window) */
 #define BLOCK_SIZE 50 /* Number of samples processed per block */
@@ -10,9 +12,14 @@
 #define L 400
 #define K (WIN_LENGTH - L)
 #define VECTOR_COUNT 30
+#define N_FFT 1024
+
+#define acc_low_freq 0.3
+#define acc_high_freq 5.0
+#define max_acc_peaks 8
 
 //SSR parameters
-#define SAMPLE_RATE 125
+
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
 #define SPARSITY 30 //Number of frequencies to keep (Sparsity)
 #define iterations 100

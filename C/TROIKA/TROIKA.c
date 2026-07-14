@@ -4,10 +4,12 @@
 	Gram-Schmidt QR method. 
 
     TODO: 
-		  2. Go through literature check how proper Modified Gram-Schmidt method should look
-          3. Check if the implementation is corect
+		- Why decomposition return only 0?
+
+          3. WTF is omega_frequencies in SSR???
+		  
           4. Implement grouping step
-		  5. Check timing, can it work in real time?
+		    2. Go through literature check how proper Modified Gram-Schmidt method should look
     */
 
 
@@ -21,9 +23,8 @@
 #include "SSR.h"
 #include "spectral_peak_tracking.h"
 
-void troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, float32_t* ACC_z) 
+float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, float32_t* ACC_z) 
 {
-	uint32_t start, end;
 
 	float32_t PPG_buffer[WIN_LENGTH];
     float32_t ACC_buffer[WIN_LENGTH];
@@ -46,5 +47,5 @@ void troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, fl
 	float32_t frequencies[density];
 	get_ssr_frequencies(frequencies);
 	float32_t HR = troika_step4_spectral_peak_tracking(magnitudes, frequencies);
-	
+	return HR;
 }

@@ -70,10 +70,10 @@ for pair in my_iterator:
       TROIKA = TroikaEstimator(config)
 
 
-      ppg_dataset = scipy.io.loadmat(ppg_path)
       hr_dataset = scipy.io.loadmat(hr_path)
       ground_truth_hr = hr_dataset['BPM0']
 
+      ppg_dataset = scipy.io.loadmat(ppg_path)
       ppg = ppg_dataset['sig'][1]
       acc = ppg_dataset['sig'][3:,:]
       # Convert your PPG and Acc arrays immediately after loading/creating

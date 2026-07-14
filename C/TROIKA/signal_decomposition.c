@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+// TODO: return to implementation from python
+
 void hankel_LxK_mult_fast(const float32_t *pInput, 
                               const arm_matrix_instance_f32 *pQ, 
                               arm_matrix_instance_f32 *pOut) 
@@ -72,11 +74,6 @@ void economy_qr_mgs(const float32_t* Z, float32_t* Q, float32_t* R) {
         for (uint32_t c = 0; c < VECTOR_COUNT; c++) {
             Q[r * VECTOR_COUNT + c] = Z[r * VECTOR_COUNT + c];
         }
-    }
-
-    // Initialize all elements of R to 0.0f (MGS expects an upper triangular matrix)
-    for (uint32_t i = 0; i < VECTOR_COUNT * VECTOR_COUNT; i++) {
-        R[i] = 0.0f;
     }
 
     for (uint32_t i = 0; i < VECTOR_COUNT; i++) {
@@ -181,23 +178,56 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     arm_mat_trans_f32(&Q_cmsis,&right_vecs_cmsis);
     hankel_LxK_mult_fast(&PPG_in,&Q_cmsis,&left_vecs_cmsis);
 
-    /* Removed since during reconstruction loop this operation is inverted.
-    for (uint16_t scaleIdx = 0; scaleIdx < VECTOR_COUNT; scaleIdx++)
-    {  
-        float32_t scale = singular_values[scaleIdx];
-        for (uint16_t row = 0; row<L; row++)
-        {
-            left_vecs_cmsis.pData[row*VECTOR_COUNT+scaleIdx] /= scale;
-        }
-
-    }*/
-
     // Step 3: Grouping 
     // A. Estimate dominant frequencies in Acc
+
+    float* padded_signal = (float*)calloc(N_FFT, sizeof(float)); // calloc zeroes out memory automatically
+    memcpy(padded_signal, ACC_magnitude, 1000 * sizeof(float));
     
+    float32_t fft_output_complex[N_FFT];
+
+    arm_rfft_fast_instance_f32 rfft_instance;
+    arm_status status = arm_rfft_fast_init_f32(&rfft_instance, N_FFT);
+
+    if (status == ARM_MATH_SUCCESS) {
+         arm_rfft_fast_f32(&rfft_instance, padded_signal, fft_output_complex, 0);
+    }
+    free(padded_signal);
+    float32_t FFT_magnitudes_acc[N_FFT/2];
+    arm_cmplx_mag_f32 (&fft_output_complex, &FFT_magnitudes_acc,N_FFT);
+    
+    uint32_t idx_low = round((acc_low_freq * N_FFT) / SAMPLE_RATE);
+    uint32_t idx_high = round((acc_high_freq * N_FFT) / SAMPLE_RATE);    
+    uint32_t slice_length = idx_high - idx_low;
+
+    float32_t mean_val;
+    float32_t std_val;
+
+    arm_mean_f32(&FFT_magnitudes_acc[idx_low], slice_length, &mean_val);
+    arm_std_f32(&FFT_magnitudes_acc[idx_low],  slice_length, &std_val);
+    
+    float32_t acc_peaks_freq [max_acc_peaks];
+    uint8_t peaks_finded = 0;
+    int16_t last_peak = -2;
+    float32_t  dynamic_height_threshold = mean_val + (0.7f * std_val);
+    for (uint16_t i = 1; i<slice_length; i++)
+    {
+        if ((FFT_magnitudes_acc[idx_low+i-1]<FFT_magnitudes_acc[idx_low+i]) && (FFT_magnitudes_acc[idx_low+i]>FFT_magnitudes_acc[idx_low+i+1]))
+        {
+            if (FFT_magnitudes_acc[idx_low+i]>dynamic_height_threshold)
+            {
+                if (i>(last_peak+3))
+                {
+                    acc_peaks_freq[peaks_finded] = (((float32_t)(idx_low + i) * SAMPLE_RATE) / N_FFT);
+                    peaks_finded++;
+                    last_peak = i;
+                }
+            }
+        }
+    }
+    //TODO: Implement HR freq protection
     // B. Estimate dominant frequencies of left-singular vectors (U)
-
-
+  
     // Step 4. Reconstructing
     
     uint16_t diagonal_counts[WIN_LENGTH] ={0};
