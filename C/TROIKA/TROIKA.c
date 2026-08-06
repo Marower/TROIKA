@@ -1,18 +1,3 @@
-    /* 17.06.2026
-	There is a problem with decomposition step. After decomposition values are small and HR detection is wrong.
-	There may be two sources of error QR algorithm and reconstruction loop. I try to implement Modified 
-	Gram-Schmidt QR method. 
-
-    TODO: 
-		- Why decomposition return only 0?
-
-          3. WTF is omega_frequencies in SSR???
-		  
-          4. Implement grouping step
-		    2. Go through literature check how proper Modified Gram-Schmidt method should look
-    */
-
-
 #include "arm_math.h"
 #include <stdio.h>
 
@@ -22,6 +7,8 @@
 #include "signal_decomposition.h"
 #include "SSR.h"
 #include "spectral_peak_tracking.h"
+
+float32_t prev_HR_freq = - freq_tollerance;
 
 float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, float32_t* ACC_z) 
 {
@@ -33,7 +20,7 @@ float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_
 	troika_step1_preprocess (PPG, ACC_x, ACC_y, ACC_z, PPG_buffer, ACC_buffer);
 	
 	// # 2. Signal Decomposition
-	troika_step2_signal_decomposition (PPG_buffer, ACC_buffer, PPG_buffer);
+	troika_step2_signal_decomposition (PPG_buffer, ACC_buffer, prev_HR_freq, PPG_buffer);
 
 	// 3. Temporal Difference Operation
 	arm_sub_f32(&PPG_buffer[1], &PPG_buffer[0],PPG_buffer,WIN_LENGTH-1);
@@ -47,5 +34,6 @@ float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_
 	float32_t frequencies[density];
 	get_ssr_frequencies(frequencies);
 	float32_t HR = troika_step4_spectral_peak_tracking(magnitudes, frequencies);
+	prev_HR_freq = HR / 60.0f;
 	return HR;
 }

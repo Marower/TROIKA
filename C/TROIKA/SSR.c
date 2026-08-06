@@ -16,7 +16,8 @@ void init_sine_lut(void) {
 
 void get_ssr_frequencies(float32_t* frequencies)
 {
-    arm_scale_f32 (omega_frequencies,(float32_t)((float32_t)SAMPLE_RATE / (float32_t)WIN_LENGTH),frequencies,density);
+    float32_t scale = (SAMPLE_RATE / (float32_t)(WIN_LENGTH));
+    arm_scale_f32 (omega_frequencies,scale,frequencies,density);
 }
 
 

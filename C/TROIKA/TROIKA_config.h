@@ -11,19 +11,22 @@
 //Signal decomposition
 #define L 400
 #define K (WIN_LENGTH - L)
-#define VECTOR_COUNT 30
+#define VECTOR_COUNT 52
 #define N_FFT 1024
 
-#define acc_low_freq 0.3
+#define acc_low_freq 0.4
 #define acc_high_freq 5.0
 #define max_acc_peaks 8
+#define ppg_low_freq 0.2
+#define ppg_high_freq 5.0
+#define freq_tollerance 0.2
 
 //SSR parameters
 
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
-#define SPARSITY 30 //Number of frequencies to keep (Sparsity)
-#define iterations 100
-#define mu 0.05  // Step size (Learning rate)
+#define SPARSITY 32 //Number of frequencies to keep (Sparsity)
+#define iterations 120
+#define mu 0.03  // Step size (Learning rate)
 // Pre-calculated normalization multipliers (Calculated once at compile time!)
 // 1.0 / sqrt(1000)
 #define PHI_NORM_SCALE    (1.0f / 31.6227766f) 

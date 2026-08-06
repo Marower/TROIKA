@@ -1,7 +1,9 @@
+// TODO: 1. Perform evaluation like for python code
+//.      2. Describe up to date code
+
 #include <stdio.h>
 #include <stdlib.h>
 #include "matio.h"
-
 #include "TROIKA.h"
 #include "TROIKA_config.h"
 
