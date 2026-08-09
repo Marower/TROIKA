@@ -5,12 +5,13 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-
+//TODO: Restore python version
 volatile float32_t sine_lut[LUT_SIZE];
 // Call this once at MCU startup //TODO: move to constants
+
 void init_sine_lut(void) {
     for (int i = 0; i < LUT_SIZE; i++) {
-        sine_lut[i] = sinf((2.0f * PI * i) / LUT_SIZE) * PHI_NORM_SCALE;
+        sine_lut[i] = sinf((2.0f * PI * (float32_t)i) / (float32_t)LUT_SIZE);
     }
 }
 
@@ -23,17 +24,21 @@ void get_ssr_frequencies(float32_t* frequencies)
 
 void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
 {
-    init_sine_lut();
+
     float32_t x_cmsis[2 * density] = {0};
     float32_t residual[WIN_LENGTH*2];
     float32_t magnitudes[density];
     uint32_t top_indices[SPARSITY];
+    for (uint32_t k = 0; k < SPARSITY; k++) {
+        top_indices[k] = k;
+    }
     float32_t grad[density*2];
 
     for (uint32_t i = 0; i < iterations; i++)
     {
         // A. Calculate Prediction: prediction = Phi @ x
-        float32_t predictions[2 * WIN_LENGTH] = {0};
+        float32_t predictions[2 * WIN_LENGTH];
+        arm_fill_f32(0.0f, predictions, 2 * WIN_LENGTH);
         if(i>0)
         { //First time predictions are 0
             for (uint32_t j = 0; j < WIN_LENGTH; j++)
@@ -44,10 +49,11 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
             // Do a sparse dot product manually:
             float32_t real_accum = 0.0f;
             float32_t imag_accum = 0.0f;
-                    
+            float32_t omega = omega_frequencies[j] * FUNDAMENTAL_FREQUENCY * (1.0f / (2.0f * PI)); 
+            float32_t phase = 0;       
             for (uint32_t idk = 0; idk < SPARSITY; idk++) {
                 uint32_t iq = top_indices[idk]; // Only look at the non-zero indices
-                float32_t phase = (float32_t)j * omega_frequencies[iq] * FUNDAMENTAL_FREQUENCY * (1.0f / (2.0f * PI));
+                phase += omega;
                 uint32_t idx_sin = (uint32_t)(phase * LUT_SIZE) & LUT_MASK;
                 uint32_t idx_cos = (idx_sin + (LUT_SIZE / 4)) & LUT_MASK;
 
@@ -81,6 +87,10 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
             float32_t imag_accum = 0.0f;
 
             for (uint32_t m = 0; m < WIN_LENGTH; m++) {
+                phase += omega; // Just add phase step! Much faster than (float)m * omega
+               if (phase >= 1.0f) {
+                    phase -= floorf(phase); // Handles omega > 1.0f safely
+                }
                 uint32_t idx_sin = (uint32_t)(phase * LUT_SIZE) & LUT_MASK;
                 uint32_t idx_cos = (idx_sin + (LUT_SIZE / 4)) & LUT_MASK;
                 float32_t ph_re = sine_lut[idx_cos];
@@ -92,10 +102,8 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
                 // (ph_re - i*ph_im) * (r_re + i*r_im) <- Conjugate for complex dot product
                 real_accum += (ph_re * r_re) + (ph_im * r_im);
                 imag_accum += (ph_re * r_im) - (ph_im * r_re);
-                phase += omega; // Just add phase step! Much faster than (float)m * omega
-                if (phase >= 1.0f) {
-                    phase -= 1.0f; // Fast wrapping keeping fractional precision
-                }
+
+                
             }
 
             grad[2 * j] = real_accum;

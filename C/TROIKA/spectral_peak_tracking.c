@@ -45,6 +45,7 @@ int find_three_highest_peak(const float32_t *magnitudes, int min_search, int max
     for (int i = 0; i < to_find; i++) {
         if (max_idx[i] != -1) {
             valid_count++;
+			out_indices[i] = max_idx[i];
         }
     }
     
@@ -167,7 +168,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
         	h += 1;
 		}
 		// Verfication
-		uint32_t N_diff = N_est-N_prev;
+		int32_t N_diff = N_est-N_prev;
 		if (N_diff>0)
 		{
 			N_Trend = 1;
@@ -180,7 +181,7 @@ float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 		{
 			N_est = N_prev + HR_step;
 		}
-		else if (N_diff < MAX_HR_change)
+		else if (N_diff < -MAX_HR_change)
 		{
 			N_est = N_prev - HR_step;
 		}

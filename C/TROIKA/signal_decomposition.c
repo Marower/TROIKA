@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include "TROIKA.h"
 
 /**
  * @brief Checks if a CMSIS-DSP matrix contains any NaN or Inf values.
@@ -21,20 +22,6 @@ bool validate_matrix(const arm_matrix_instance_f32* pMatrix, const char* name) {
         }
     }
     return true;
-}
-
-void save_signal_to_csv(const char* filename, const float32_t* data, uint32_t length) {
-    FILE* fp = fopen(filename, "w");
-    if (!fp) {
-        printf("Failed to open file for writing!\n");
-        return;
-    }
-    fprintf(fp, "sample,value\n");
-    for (uint32_t i = 0; i < length; i++) {
-        fprintf(fp, "%u,%.6f\n", i, data[i]);
-    }
-    fclose(fp);
-    printf("Signal successfully saved to %s\n", filename);
 }
 
 void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_t* S, float32_t* Vt)
@@ -59,7 +46,15 @@ void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_
     // Handle error / break early
     }*/
     // Form symmetric covariance matrix A = Y^T * Y (K x K)
-    arm_mat_mult_f32(&Y_T_cmsis, &Y_cmsis, &A_cmsis);
+    if (L<=K)
+    {
+        arm_mat_mult_f32(&Y_T_cmsis, &Y_cmsis, &A_cmsis);
+    }
+    else
+    {
+        arm_mat_mult_f32(&Y_cmsis, &Y_T_cmsis, &A_cmsis);
+    }
+
 
     // Buffers for QR decomposition
     float32_t Z_data[L * VECTOR_COUNT];
@@ -67,7 +62,7 @@ void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_
     float32_t R_data[L * VECTOR_COUNT];
 
     // Set sead
-    srand(42);
+    //srand(42);
     // TODO: Evaluate impact of sead on accuracy
     // Initialize Q with uniform random values
     for (uint32_t i = 0; i < (L * L); i++) {
@@ -122,36 +117,77 @@ void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_
         float32_t val = fabsf(R_data[idx * VECTOR_COUNT + idx]);
         arm_sqrt_f32(val, &S[idx]);
     }
-
     // Output V^T Matrix (VECTOR_COUNT x K):
     // Transpose top VECTOR_COUNT columns of Q (or first VECTOR_COUNT rows of Q^T)
     arm_matrix_instance_f32 Vt_cmsis;
     arm_mat_init_f32(&Vt_cmsis, VECTOR_COUNT, K, Vt);
-    arm_mat_trans_f32(&Q_sub, &Vt_cmsis);
+  
 
     // Compute U = Y * V * S^-1 
     // Matrix dimensions: U (L x VECTOR_COUNT) = Y (L x K) * Q_sub (K x VECTOR_COUNT)
     arm_matrix_instance_f32 U_cmsis;
     arm_mat_init_f32(&U_cmsis, L, VECTOR_COUNT, U);
+if (L<K)
+{
+    for (uint32_t r = 0; r < L; r++) {
+        for (uint32_t c = 0; c < VECTOR_COUNT; c++) {
+            U[r * VECTOR_COUNT + c] = Q_data[r * L + c]; // Notice stride L vs VECTOR_COUNT!
+        }
+    }
+  
+    arm_matrix_instance_f32 U_T_cmsis;
+    float32_t U_T_data[VECTOR_COUNT*L];
+    arm_mat_init_f32(&U_T_cmsis, VECTOR_COUNT, L, U_T_data);
 
+    arm_mat_trans_f32(&U_cmsis, &U_T_cmsis);
+    arm_mat_mult_f32(&U_T_cmsis,&Y_T_cmsis,&Vt_cmsis);
+    // Normalize each column j of U by its corresponding singular value S[j]
+    
+   for (uint32_t i = 0; i < VECTOR_COUNT; i++)
+    {
+        // Calculate offset to the start of row i
+        uint32_t row_offset = i * K;
+        
+        if (S[i] > 1e-6f)
+        {
+            float inv_s = 1.0f / S[i];
+            // Using CMSIS-DSP Vector Scale for hardware acceleration
+            arm_scale_f32(&Vt[row_offset], inv_s, &Vt[row_offset], K);
+        }
+        else
+        {
+            // Set row to 0 if singular value is below numerical threshold
+            // Using CMSIS-DSP arm_fill_f32 or memset
+            arm_fill_f32(0.0f, &Vt[row_offset], K);
+        }
+    }
+   
+}
+else
+{
+    arm_mat_trans_f32(&Q_sub, &Vt_cmsis);
     arm_mat_mult_f32(&Y_cmsis, &Q_sub, &U_cmsis);
 
-/*
-    // Normalize each column j of U by its corresponding singular value S[j]
-    for (uint32_t i = 0; i < L; i++)
+    for (uint32_t j = 0; j < VECTOR_COUNT; j++)
     {
-        for (uint32_t j = 0; j < VECTOR_COUNT; j++)
+        if (S[j] > 1e-6f)
         {
-            if (S[j] > 1e-6f)
+            float inv_s = 1.0f / S[j];
+            for (uint32_t i = 0; i < L; i++)
             {
-                U[i * VECTOR_COUNT + j] /= S[j];
+                U[i * VECTOR_COUNT + j] *= inv_s;
             }
-            else
+        }
+        else
+        {
+            for (uint32_t i = 0; i < L; i++)
             {
                 U[i * VECTOR_COUNT + j] = 0.0f;
             }
         }
-    }*/
+    }
+}
+
 }
    
 
@@ -256,6 +292,7 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
         arm_max_f32(FFT_magnitudes_U,N_FFT/2,&peak_value, &peak_index);
         float32_t U_dominant_frequency_hz = ((float32_t)peak_index * SAMPLE_RATE) / N_FFT;
      // --- Grouping rules ---
+     
         if (U_dominant_frequency_hz > ppg_high_freq)
             singular_values[i] = 0;
         if (U_dominant_frequency_hz < ppg_low_freq)
@@ -285,9 +322,9 @@ void troika_step2_signal_decomposition (const float32_t* PPG_in, const float32_t
     {
         if (singular_values[i] <= 0.1) continue;
 
-        for (uint32_t row = 0; row < K; row++) {
-            float32_t scaled_u =  left_vecs_cmsis.pData[(row * VECTOR_COUNT) + i];
-            for (uint32_t col = 0; col < L; col++) {
+        for (uint32_t row = 0; row < L; row++) {
+            float32_t scaled_u =  left_vecs_cmsis.pData[(row * VECTOR_COUNT) + i] * singular_values[i];
+            for (uint32_t col = 0; col <K; col++) {
                 PPG_decomposed[row + col] += scaled_u * right_vecs_cmsis.pData[(i * L) + col];
             }
         }

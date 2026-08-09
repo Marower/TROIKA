@@ -10,6 +10,20 @@
 
 float32_t prev_HR_freq = - freq_tollerance;
 
+void save_signal_to_csv(const char* filename, const float32_t* data, uint32_t length) {
+    FILE* fp = fopen(filename, "w");
+    if (!fp) {
+        printf("Failed to open file for writing!\n");
+        return;
+    }
+    fprintf(fp, "sample,value\n");
+    for (uint32_t i = 0; i < length; i++) {
+        fprintf(fp, "%u,%.6f\n", i, data[i]);
+    }
+    fclose(fp);
+    printf("Signal successfully saved to %s\n", filename);
+}
+
 float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, float32_t* ACC_z) 
 {
 
@@ -28,6 +42,10 @@ float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_
 
 	// 4. Sparse Signal Reconstruction (SSR)
 	float32_t magnitudes[density];
+	if (prev_HR_freq<0)
+	{
+		init_sine_lut();
+	}
 	troika_step4_SSR(PPG_buffer, magnitudes);
 
 	// 5. Spectral Peak Tracking
