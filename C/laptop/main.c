@@ -80,7 +80,10 @@ int main() {
     FilePair *dataset_pairs = find_dataset_pairs(folder_path, &count);
 
     for (size_t file_idx = 0; file_idx < count; file_idx++) {
-        printf("PPG Path:     %s\n", dataset_pairs[file_idx].ppg_path);
+        const char *data_ptr = strstr(dataset_pairs[file_idx].ppg_path, "DATA_");
+        int number = 0;
+        sscanf(data_ptr + 5, "%d", &number);
+        printf("Recording:     %d\n", number);
         const char *ppg_path = dataset_pairs[file_idx].ppg_path;
         const char *trueBPM_path = dataset_pairs[file_idx].trueBPM_path;
 
@@ -135,6 +138,7 @@ int main() {
             }
 
             // 4. Pass the extracted float32 slices to your processing functions
+            
             float32_t HR = troika_process(ppg_window, acc_x, acc_y, acc_z);
             average_absolut_error += fabs(HR - (float)trueHR[window_idx]);
             average_absolute_error_percentage += (fabs(HR - (float)trueHR[window_idx])) / (float)trueHR[window_idx];
@@ -151,7 +155,7 @@ int main() {
         char buffer[16];
         
         // %02d formats an integer with at least 2 digits, padded with leading zeros
-        snprintf(buffer, sizeof(buffer), "estBPM_%02d_C.csv", file_idx);
+        snprintf(buffer, sizeof(buffer), "estBPM_%02d_C.csv", number);
         save_signal_to_csv(buffer, estimatet_BPM, total_windows);
         // Clean up
         free(ppg_window);

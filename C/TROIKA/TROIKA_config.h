@@ -5,28 +5,28 @@
 #define WIN_LENGTH   (8*SAMPLE_RATE)
 #define WIN_OVERLAP (2*SAMPLE_RATE)
 // Preprocessing parameters
-#define NUM_TAPS   31 /* Number of taps in the FIR filter (length of the moving average window) */
-#define BLOCK_SIZE 50 /* Number of samples processed per block */
+#define NUM_TAPS   62 /* Number of taps in the FIR filter (length of the moving average window) */
+#define BLOCK_SIZE 100 /* Number of samples processed per block */
 
 //Signal decomposition
 #define L 400
 #define K (WIN_LENGTH - L)
-#define VECTOR_COUNT 52
+#define VECTOR_COUNT 12
 #define N_FFT 1024
 
-#define acc_low_freq 0.4
-#define acc_high_freq 5.0
+#define acc_low_freq 0.3f
+#define acc_high_freq 4.5f
 #define max_acc_peaks 8
-#define ppg_low_freq 0.2
-#define ppg_high_freq 5.0
-#define freq_tollerance 0.4
+#define ppg_low_freq 0.7f
+#define ppg_high_freq 4.0f
+#define freq_tollerance 0.15f
 
 //SSR parameters
 
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
-#define SPARSITY 32 //Number of frequencies to keep (Sparsity)
-#define iterations 120
-#define mu 0.00001  // Step size (Learning rate)
+#define SPARSITY 15 //Number of frequencies to keep (Sparsity)
+#define iterations 60
+#define mu 0.00003  // Step size (Learning rate)
 // Pre-calculated normalization multipliers (Calculated once at compile time!)
 // 1.0 / sqrt(1000)
 #define PHI_NORM_SCALE    (1.0f / 31.6227766f) 
@@ -37,5 +37,6 @@
 // Spectral peak tracking
 #define MAX_HR_change 10
 #define HR_step 2
+#define BASE_DELTA 10
 
 #endif

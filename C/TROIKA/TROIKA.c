@@ -51,7 +51,7 @@ float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_
 	// 5. Spectral Peak Tracking
 	float32_t frequencies[density];
 	get_ssr_frequencies(frequencies);
-	float32_t HR = troika_step4_spectral_peak_tracking(magnitudes, frequencies);
+	float32_t HR = troika_step5_spectral_peak_tracking(magnitudes, frequencies);
 	prev_HR_freq = HR / 60.0f;
 	return HR;
 }

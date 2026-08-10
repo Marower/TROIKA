@@ -7,6 +7,6 @@
  * @param[in] magnitudes      Pointer to the buffer with magnitudes.
  * @param[in] frequencies     Pointer to the buffer with frequecies.
  */
-float32_t troika_step4_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies);
+float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies);
 
 #endif

@@ -62,7 +62,7 @@ void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_
     float32_t R_data[L * VECTOR_COUNT];
 
     // Set sead
-    //srand(42);
+    srand(42);
     // TODO: Evaluate impact of sead on accuracy
     // Initialize Q with uniform random values
     for (uint32_t i = 0; i < (L * L); i++) {
@@ -97,7 +97,7 @@ void svd_simultaneous_power_iteration(const float32_t* Y, float32_t* U, float32_
     arm_mat_init_f32(&Q_sub, L, VECTOR_COUNT, Q_sub_data);
 
     // 2. Inside the power iteration loop:
-    for (uint32_t iter = 0; iter < VECTOR_COUNT; iter++) 
+    for (uint32_t iter = 0; iter < iterations; iter++) 
     {
         // Extract first VECTOR_COUNT columns from the K x K matrix Q_data into packed Q_sub_data
         for (uint32_t r = 0; r < L; r++) {
