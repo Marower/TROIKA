@@ -24,6 +24,12 @@ void save_signal_to_csv(const char* filename, const float32_t* data, uint32_t le
     printf("Signal successfully saved to %s\n", filename);
 }
 
+void troika_restart()
+{
+	prev_HR_freq = - freq_tollerance;
+	troika_step5_restart();
+}
+
 float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_y, float32_t* ACC_z) 
 {
 

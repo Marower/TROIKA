@@ -128,6 +128,13 @@ int find_three_highest_peak(const float32_t *magnitudes, int min_search, int max
     return valid_count; 
 }
 
+void troika_step5_restart(void)
+{
+	HR = 0.0f;
+    restart = 1;
+	threshold = 0.0f;
+}
+
 float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies)
 {
 	uint32_t N_est;
@@ -153,7 +160,7 @@ float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 				threshold = base_threshold;
 			}
 		}
-		if ((HR == 0) && (N_est<70))
+		if ((HR == 0) && (N_est<70)&&(threshold>0))
 		{
 			restart = 0;
 		}

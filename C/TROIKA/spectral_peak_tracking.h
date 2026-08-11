@@ -9,4 +9,8 @@
  */
 float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies);
 
+/**
+ * Restart tracker, back to begining - find new peak
+ */
+void troika_step5_restart(void);
 #endif

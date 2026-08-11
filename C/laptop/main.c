@@ -86,7 +86,7 @@ int main() {
         printf("Recording:     %d\n", number);
         const char *ppg_path = dataset_pairs[file_idx].ppg_path;
         const char *trueBPM_path = dataset_pairs[file_idx].trueBPM_path;
-
+        troika_restart();
         mat_t *ppg_file = Mat_Open(ppg_path, MAT_ACC_RDONLY);
         if (!ppg_file) return 1;
 
