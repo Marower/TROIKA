@@ -9,10 +9,12 @@ target_compile_definitions(app PRIVATE
     ARM_MATH_LOOPUNROLL 
     ARM_MATH_SIMD
 )
+target_include_directories(app PRIVATE ../TROIKA)
+
 target_sources(app PRIVATE
     src/main.c
-    src/TROIKA.c
-    src/preprocessing.c
-    src/signal_decomposition.c
-    src/SSR.c
-    src/spectral_peak_tracking.c)
+    ../TROIKA/TROIKA.c
+    ../TROIKA/preprocessing.c
+    ../TROIKA/signal_decomposition.c
+    ../TROIKA/SSR.c
+    ../TROIKA/spectral_peak_tracking.c)

@@ -2,6 +2,10 @@
 #define signal_decomposition
 #include "arm_math.h"
 
+#ifndef M_PI
+    #define M_PI 3.14159265358979323846
+#endif
+
 /**
  * @brief Track HR in spectrum
  * @param[in] PPG_in      Pointer to the buffer with input PPG signal.
