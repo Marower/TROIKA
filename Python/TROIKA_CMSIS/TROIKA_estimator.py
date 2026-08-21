@@ -1,5 +1,3 @@
-# TODO: make script calling this class
-
 import cmsisdsp as dsp
 
 from .denoise_signals import denoise_signals

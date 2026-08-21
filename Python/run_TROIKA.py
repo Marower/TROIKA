@@ -1,9 +1,3 @@
-'''
-17.06.2026 
-TODO: 1. Convert this into python script that evaluate whole file
-      2. Compare accuracy with reported in original paper
-'''
-
 # Load packages
 
 import numpy as np

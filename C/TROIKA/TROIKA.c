@@ -1,3 +1,7 @@
+//11.08.2026
+//TODO: 1. Optimize SVD to run on NRF, reduce amount of required RAM
+// 2. Prepare publication for ACM Transactions on Embedded Computing Systems
+
 #include "arm_math.h"
 #include <stdio.h>
 

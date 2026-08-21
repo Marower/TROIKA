@@ -58,8 +58,7 @@ def denoise_signals (ppg_frame, acc_frame, config):
     ACC_mag = np.zeros(len(sum_xyz), dtype=np.float32)
     for i in range(len(sum_xyz)):
         _, mag = dsp.arm_sqrt_f32(sum_xyz[i])
-        ACC_mag[i] = mag #TODO: During C implementatio check 
-        # arm_vsqrt_f32 function
+        ACC_mag[i] = mag
 
     #arm_fir_instance_q31 sFIR;
     firF32 = dsp.arm_fir_instance_f32()
