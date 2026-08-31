@@ -1,4 +1,4 @@
-//TODO: Add spectrum plot with visualization of tracked frequency
+
 import 'dart:async';
 import 'dart:math';
 import 'dart:isolate';
