@@ -27,14 +27,14 @@ int main(void)
 	troika_step1_preprocess (PPG, ACC_x, ACC_y, ACC_z, PPG_buffer, ACC_buffer);
 	end = k_cycle_get_32();
 	printf("Preprocessing time: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
-/*
+
 	float32_t prev_HR_freq = -1;
 	// # 2. Signal Decomposition
 	start = k_cycle_get_32();
 	troika_step2_signal_decomposition (PPG_buffer, ACC_buffer, prev_HR_freq, PPG_buffer);
 	end = k_cycle_get_32();
 	printf("Signal decompositiion: %u us (%u cycles)\n", k_cyc_to_us_floor32(end - start), end - start);
-*/
+
 	// 3. Temporal Difference Operation
 	start = k_cycle_get_32();
 	arm_sub_f32(&PPG_buffer[1], &PPG_buffer[0],PPG_buffer,WIN_LENGTH-1);

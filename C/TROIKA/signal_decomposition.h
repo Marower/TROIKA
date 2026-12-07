@@ -3,11 +3,11 @@
 #include "arm_math.h"
 
 #ifndef M_PI
-    #define M_PI 3.14159265358979323846
+    #define M_PI 3.14159265358979323846f
 #endif
 
 /**
- * @brief Track HR in spectrum
+ * @brief Perform signal decomposition and try to remove movment artifacts
  * @param[in] PPG_in      Pointer to the buffer with input PPG signal.
  * @param[in] ACC_magnitude     Pointer to the buffer with magitude of acceleration.
  * @param[in] previous_HR_freq     Frequency of previously found HR in Hz

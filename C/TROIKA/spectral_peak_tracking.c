@@ -1,5 +1,3 @@
-
-
 #include "spectral_peak_tracking.h"
 #include "SSR.h"
 #include "TROIKA_config.h"
@@ -21,21 +19,21 @@ int32_t N_prev, delta_s, h;
  * @param n Length of the y array (must be >= 4 for degree 3)
  * @return Predicted value for the next sample (X = n)
  */
-float predict_next_sample_linear(const float *y, int n) {
+float32_t predict_next_sample_linear(const float32_t *y, int n) {
     if (n < 2) return (n > 0) ? y[n - 1] : 0.0f;
 
-    double sum_x = 0, sum_y = 0, sum_xy = 0, sum_xx = 0;
+    float32_t sum_x = 0, sum_y = 0, sum_xy = 0, sum_xx = 0;
     for (int i = 0; i < n; i++) {
         sum_x += i;
         sum_y += y[i];
-        sum_xy += (double)i * y[i];
-        sum_xx += (double)i * i;
+        sum_xy += i * y[i];
+        sum_xx += i * i;
     }
 
-    double slope = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x * sum_x);
-    double intercept = (sum_y - slope * sum_x) / n;
+    float32_t slope = (n * sum_xy - sum_x * sum_y) / (n * sum_xx - sum_x * sum_x);
+    float32_t intercept = (sum_y - slope * sum_x) / n;
 
-    return (float)(slope * n + intercept);
+    return (float32_t)(slope * n + intercept);
 }
 
 uint16_t past_N_est[HIST_SIZE];
@@ -276,7 +274,7 @@ float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* 
 			// Case 3: If no peak has been found keep previous values
        		N_est = N_prev;
 			delta_s = delta_s +2;
-			threshold *= 0.7;		
+			threshold *= 0.7f;		
         	h += 1;
 		}
 		// Verfication

@@ -44,11 +44,11 @@ float32_t troika_process(const float32_t* PPG, float32_t* ACC_x, float32_t* ACC_
 
 	// 3. Temporal Difference Operation
 	arm_sub_f32(&PPG_buffer[1], &PPG_buffer[0],PPG_buffer,WIN_LENGTH-1);
-	PPG_buffer[WIN_LENGTH-1] = 0;
+	PPG_buffer[WIN_LENGTH-1] = 0.0f;
 
 	// 4. Sparse Signal Reconstruction (SSR)
 	float32_t magnitudes[density];
-	if (prev_HR_freq<0)
+	if (prev_HR_freq<.0f)
 	{
 		init_sine_lut();
 	}

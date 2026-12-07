@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-volatile float32_t sine_lut[LUT_SIZE];
+float32_t sine_lut[LUT_SIZE];
 //TODO: move to constants
 float32_t omega_frequencies[density];
 
@@ -43,7 +43,7 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
         top_indices[k] = k;
     }
 
-    for (uint32_t iter = 0; iter < iterations; iter++)
+    for (uint32_t iter = 0; iter < SSR_iterations; iter++)
     {
         // --- A. Calculate Prediction: y_hat = Phi @ x ---
         float32_t predictions[2 * WIN_LENGTH];

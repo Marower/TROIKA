@@ -9,10 +9,11 @@
 #define BLOCK_SIZE 100 /* Number of samples processed per block */
 
 //Signal decomposition
-#define L 400
+#define L 120
 #define K (WIN_LENGTH - L)
-#define VECTOR_COUNT 12
+#define VECTOR_COUNT 3
 #define N_FFT 1024
+#define SSA_iterations 3
 
 #define acc_low_freq 0.3f
 #define acc_high_freq 4.5f
@@ -25,7 +26,7 @@
 
 #define density 200 // Since we use only part of the window (~4%) 4096*0.04~=200
 #define SPARSITY 15 //Number of frequencies to keep (Sparsity)
-#define iterations 60
+#define SSR_iterations 4
 #define mu 0.00003  // Step size (Learning rate)
 // Pre-calculated normalization multipliers (Calculated once at compile time!)
 // 1.0 / sqrt(1000)
