@@ -96,8 +96,9 @@ FilePair* find_dataset_pairs(const char *dir_path, size_t *count) {
 
 int main() {
     // 1. Load your dataset via matio 
-    const char *folder_path = "../../datasets/IEEE_SPC_2015/Training_data"; //TROIKA Dataset
+    //const char *folder_path = "../../datasets/IEEE_SPC_2015/Training_data"; //TROIKA Dataset
     //const char *folder_path = "../../datasets/EarSet_synchronized";
+    const char *folder_path = "../../datasets/SRR_plot";
     size_t count = 0;
 
     FilePair *dataset_pairs = find_dataset_pairs(folder_path, &count);
@@ -166,7 +167,7 @@ int main() {
     
         float estimatet_BPM[total_windows];
         
-        for (int channel_idx = 0; channel_idx<2; channel_idx++)
+        for (int channel_idx = 0; channel_idx<1; channel_idx++)
         {
         troika_restart();
         float average_absolut_error = 0;
@@ -193,7 +194,6 @@ int main() {
             }
 
             // 4. Pass the extracted float32 slices to your processing functions
-            
             float32_t HR = troika_process(ppg_window, acc_x, acc_y, acc_z);
             average_absolut_error += fabs(HR - (float)trueHR[window_idx]);
             average_absolute_error_percentage += (fabs(HR - (float)trueHR[window_idx])) / (float)trueHR[window_idx];

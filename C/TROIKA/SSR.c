@@ -155,4 +155,25 @@ void troika_step4_SSR(const float32_t* input, float32_t* out_magnitudes)
     }
 
     arm_cmplx_mag_f32(x_cmsis, out_magnitudes, density);
+    /*Code for capture spectrum, used for plot preparation
+    const char *csv_path = "logs.csv";
+    FILE *fp = fopen(csv_path, "a");
+    if (fp == NULL) {
+        perror("Failed to open CSV file for appending");
+        return;
+    }
+
+
+        // Append all density values as a single comma-separated row
+        for (uint32_t i = 0; i < density; i++) {
+            if (i > 0) {
+                fputc(',', fp);
+            }
+            fprintf(fp, "%.4f", (double)out_magnitudes[i]);
+        }
+        fputc('\n', fp);
+    
+
+    fclose(fp);
+    */
 }
