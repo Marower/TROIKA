@@ -2,6 +2,7 @@
 #include "SSR.h"
 #include "TROIKA_config.h"
 #include <stdlib.h>
+#include <stdio.h>
 
 #define HIST_SIZE 20
 
@@ -137,6 +138,14 @@ void troika_step5_restart(void)
 
 float32_t troika_step5_spectral_peak_tracking(float32_t* magnitudes, float32_t* frequencies)
 {
+	/*Track resets of troika
+	const char *csv_path = "reset_logs.csv";
+    FILE *fp = fopen(csv_path, "a");
+
+	fprintf(fp, "%.4f", (double)restart);
+	fputc('\n', fp);
+    fclose(fp);
+	*/
 	uint32_t N_est;
 	if (restart == 1)
 	{

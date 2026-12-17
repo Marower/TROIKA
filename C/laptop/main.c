@@ -175,8 +175,13 @@ int main() {
         int window_idx = 0;
     // 3. Sliding Window Loop across the Column-Major matrix
         // We increment 'start_col' by WIN_OVERLAP each iteration
+        uint16_t counter = 0;
         for (int start_col = 0; start_col + WIN_LENGTH <= total_cols; start_col += WIN_OVERLAP) {
-            
+            counter++;
+            if(counter==29)
+            {
+                counter=29;
+            }
             for (int i = 0; i < WIN_LENGTH; i++) {
                 int current_col = start_col + i;
                 
